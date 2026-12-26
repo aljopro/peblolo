@@ -221,6 +221,7 @@ static void step(Game *g) {
   } else if (!water_supported(g, to)) return;
   if (obstacle && !push(g, obstacle, shell)) return;
   g->hero = to;
+  ++g->steps; // Only voluntary half-steps, not currents or enemy pushes.
   wear_cracked(g, from, to);
   g->cooldown = touches(g, from, ':') ? 6 : 3;
   if (danger) g->outcome = LOST;

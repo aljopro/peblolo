@@ -50,7 +50,7 @@ typedef struct {
   Tool selected;
   bool lit, walking, step_pending;
   uint8_t cooldown;
-  uint32_t tick;
+  uint32_t tick, steps;
   Outcome outcome;
 } Game;
 

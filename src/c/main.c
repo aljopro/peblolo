@@ -17,7 +17,10 @@
 #define BODY  FONT_KEY_GOTHIC_18_BOLD
 #define HEAD  FONT_KEY_GOTHIC_24_BOLD
 
-enum { SAVE_KEY = 1 };
+enum { SAVE_KEY = 1, RECORD_BASE = 100 };
+static RoomRecord record;
+static int record_room = -1;
+static bool record_saved;
 static Window *window;
 static Layer *canvas;
 static AppTimer *timer;
@@ -59,6 +62,35 @@ static void guide(GContext *ctx) {
   button(ctx, "Resume", 30, 181, 140, 26);
 }
 
+static void stats(GContext *ctx, uint32_t ms, uint32_t steps, int y) {
+  char line[44];
+  snprintf(line, sizeof line, "%02u:%02u    %u steps",
+           (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60), (unsigned)steps);
+  label(ctx, line, SMALL, WHITE, y, 18);
+}
+
+static void bests(GContext *ctx, int y) {
+  char line[44];
+  snprintf(line, sizeof line, "Fastest: %02u:%02u\nFewest steps: %u",
+           (unsigned)(record.fastest_ms / 60000), (unsigned)(record.fastest_ms / 1000 % 60),
+           (unsigned)record.fewest_steps);
+  label(ctx, line, SMALL, CYAN, y, 34);
+}
+
+static void results(GContext *ctx) {
+  bool final = play.screen == FINISHED;
+  art_frame(ctx);
+  label(ctx, final ? "Castle clear!" : "Room clear!", HEAD, GOLD, 23, 30);
+  label(ctx, rooms[record_room].name, BODY, CREAM, 53, 24);
+  rect(ctx, PEACH, 28, 81, 144, 1);
+  stats(ctx, record.last_ms, record.last_steps, 85);
+  bests(ctx, 105);
+  rect(ctx, BROWN, 28, 143, 144, 1);
+  label(ctx, !record_saved ? "Record not saved" : final ? "All chests claimed!" :
+             rooms[play.room].name, SMALL, record_saved ? CREAM : PINK, 149, 22);
+  button(ctx, final ? "Return to title" : "Next room", 30, 180, 140, 25);
+}
+
 static void draw(Layer *layer, GContext *ctx) {
   (void)layer;
   if (play.screen == PLAYING) {
@@ -74,18 +106,27 @@ static void draw(Layer *layer, GContext *ctx) {
   char line[44];
   if (play.screen == HARBOR) {
     art_title(ctx);
-    snprintf(line, sizeof line, "%s ROOM %02d / %02d %s",
-             play.unlocked ? "<" : "", play.room + 1, room_count, play.unlocked ? ">" : "");
-    label_box(ctx, line, SMALL, CYAN, 4, 161, 192, 16, GTextAlignmentCenter);
-    label_box(ctx, rooms[play.room].name, BODY, CREAM, 4, 174, 192, 22, GTextAlignmentCenter);
-    button(ctx, play.completed ? "Select to replay" : "Select to play", 22, 197, 156, 26);
+    bool cleared = play_cleared(&play, play.room);
+    int top = cleared ? 109 : 161;
+    if (cleared) rect(ctx, BLACK, 0, 105, 200, 92);
+    snprintf(line, sizeof line, "%s ROOM %02d / %02d%s %s", play.unlocked ? "<" : "",
+             play.room + 1, room_count, cleared ? "  CLEARED" : "", play.unlocked ? ">" : "");
+    label_box(ctx, line, SMALL, cleared ? GOLD : CYAN, 4, top, 192, 16, GTextAlignmentCenter);
+    label_box(ctx, rooms[play.room].name, BODY, CREAM, 4, top+14, 192, 22, GTextAlignmentCenter);
+    if (cleared) {
+      if (record.last_steps) {
+        stats(ctx, record.last_ms, record.last_steps, 144);
+        bests(ctx, 162);
+      } else label(ctx, "Replay to set a record", SMALL, CYAN, 157, 20);
+    }
+    button(ctx, cleared ? "Select to replay" : "Select to play", 22, 197, 156, 26);
   } else if (play.screen == PAUSED) {
     static const char *const choices[] = {
       "Resume", "Hint & controls", "Cycle power", "Restart (-1 life)", "Room select"
     };
     art_frame(ctx);
     label(ctx, "PAUSED", BODY, PINK, 22, 24);
-    label(ctx, rooms[play.room].name, SMALL, CREAM, 44, 16);
+    stats(ctx, play.elapsed_ms, play.game.steps, 43);
     rect(ctx, PEACH, 28, 62, 144, 1);
     for (int i = 0; i < CHOICES; ++i) {
       bool chosen = play.choice == (Choice)i;
@@ -102,22 +143,14 @@ static void draw(Layer *layer, GContext *ctx) {
     rect(ctx, BROWN, 28, 199, 144, 1);
   } else if (play.screen == GUIDE) {
     guide(ctx);
+  } else if (play.screen == ARRIVAL || play.screen == FINISHED) {
+    results(ctx);
   } else {
     art_title(ctx);
-    if (play.screen == ARRIVAL) {
-      label_box(ctx, "Chest claimed!", HEAD, GOLD, 4, 160, 192, 26, GTextAlignmentCenter);
-      label_box(ctx, rooms[play.room].name, SMALL, CREAM, 4, 183, 192, 15, GTextAlignmentCenter);
-      button(ctx, "Next room", 22, 198, 156, 25);
-    } else if (play.screen == FINISHED) {
-      label_box(ctx, "All chests claimed!", BODY, GOLD, 4, 161, 192, 22, GTextAlignmentCenter);
-      label_box(ctx, "The castle is free!", SMALL, CREAM, 4, 181, 192, 15, GTextAlignmentCenter);
-      button(ctx, "Return to title", 22, 198, 156, 25);
-    } else {
-      label_box(ctx, play.lives ? "Life lost" : "Game over", HEAD, GOLD, 4, 160, 192, 26, GTextAlignmentCenter);
-      snprintf(line, sizeof line, "%d %s left", play.lives, play.lives == 1 ? "life" : "lives");
-      label_box(ctx, play.lives ? line : "Rooms stay unlocked.", SMALL, CREAM, 4, 183, 192, 15, GTextAlignmentCenter);
-      button(ctx, play.lives ? "Try again" : "Return to title", 22, 198, 156, 25);
-    }
+    label_box(ctx, play.lives ? "Life lost" : "Game over", HEAD, GOLD, 4, 160, 192, 26, GTextAlignmentCenter);
+    snprintf(line, sizeof line, "%d %s left", play.lives, play.lives == 1 ? "life" : "lives");
+    label_box(ctx, play.lives ? line : "Rooms stay unlocked.", SMALL, CREAM, 4, 183, 192, 15, GTextAlignmentCenter);
+    button(ctx, play.lives ? "Try again" : "Return to title", 22, 198, 156, 25);
   }
 }
 
@@ -138,8 +171,25 @@ static void tick(void *unused) {
   refresh();
 }
 
+static void load_record(int room) {
+  if (record_room == room) return;
+  record_room = room;
+  if (persist_read_data(RECORD_BASE + room, &record, sizeof record) != sizeof record)
+    record = (RoomRecord){0};
+}
+
 static void refresh(void) {
+  if (play.screen == HARBOR) load_record(play.room);
   if (gameplay_buttons != (play.screen == PLAYING)) {
+    time_t seconds;
+    uint16_t ms = time_ms(&seconds, NULL);
+    play_clock_transition(&play, (uint32_t)seconds * 1000u + ms);
+    if (play.screen == ARRIVAL || play.screen == FINISHED) {
+      // ARRIVAL has already advanced the selector, FINISHED has not.
+      load_record(play.room - (play.screen == ARRIVAL));
+      play_record(&play, &record);
+      record_saved = persist_write_data(RECORD_BASE + record_room, &record, sizeof record) == sizeof record;
+    }
     gameplay_buttons = play.screen == PLAYING;
     window_set_click_config_provider(window, configure);
   }
@@ -220,6 +270,7 @@ static void focus(bool active) {
 int main(void) {
   saved = persist_read_int(SAVE_KEY);
   play_begin(&play, saved);
+  load_record(play.room);
   window = window_create();
   canvas = window_get_root_layer(window);
   layer_set_update_proc(canvas, draw);
