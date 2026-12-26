@@ -3,7 +3,7 @@
 const Room rooms[] = {
   {
     .name = "Tideglass Bay",
-    .hint = "Find all three stars. Touch the bright beacon, then the open gate.",
+    .hint = "Collect all three hearts. Claim the open chest, then leave by the exit door.",
     .rows = {
       "###########",
       "#~~..TT...#",
@@ -54,7 +54,7 @@ const Room rooms[] = {
   },
   {
     .name = "Relay in Rain",
-    .hint = "Park the crate exactly on the relay. Leave it there to power the beacon.",
+    .hint = "Push the emerald block onto the relay pad to unlock the chest.",
     .rows = {
       "###########",
       "#~..+...~~#",
@@ -71,7 +71,7 @@ const Room rooms[] = {
   },
   {
     .name = "Shellshore",
-    .hint = "Tap to turn the guard into a shell. Push east and keep walking to sail.",
+    .hint = "Tap to turn the dragon into an egg. Push east and keep walking to raft.",
     .rows = {
       "###########",
       "#..T~~~.T.#",
@@ -88,7 +88,7 @@ const Room rooms[] = {
   },
   {
     .name = "Lantern Loom",
-    .hint = "Turn the gate clockwise. The hunter wakes on the last star. Flowers block pursuit.",
+    .hint = "Turn the arrow clockwise. The skull wakes on the last heart. Grass blocks pursuit.",
     .rows = {
       "###########",
       "#T..#..+..#",
@@ -105,7 +105,7 @@ const Room rooms[] = {
   },
   {
     .name = "Galehook Reach",
-    .hint = "Cross the fire at the narrow neck. Watch the tide patrol on the far side.",
+    .hint = "Bridge the lava at the narrow neck. Watch the patroller on the far side.",
     .rows = {
       "###########",
       "#....!!..T#",
@@ -122,7 +122,7 @@ const Room rooms[] = {
   },
   {
     .name = "Twin Moons",
-    .hint = "Push each crate north twice. Use the path below to reach the second one.",
+    .hint = "Push each emerald block north twice. Loop below to reach the second one.",
     .rows = {
       "###########",
       "#~~~T.T~~~#",
@@ -139,7 +139,7 @@ const Room rooms[] = {
   },
   {
     .name = "Pine Curtain",
-    .hint = "Trees let bolts through. Fire twice to clear the lane before the guard returns.",
+    .hint = "Trees let shots through. Fire twice to clear the lane before the dragon returns.",
     .rows = {
       "###########",
       "#~...T...E#",
@@ -156,7 +156,7 @@ const Room rooms[] = {
   },
   {
     .name = "Cinder Locks",
-    .hint = "Two tools, one star. Down swaps tools. Break the rock first, then span the lava.",
+    .hint = "Two powers, one heart. Down cycles. Hammer the rock first, then bridge the lava.",
     .rows = {
       "###########",
       "#T..!.T.E.#",
@@ -173,7 +173,7 @@ const Room rooms[] = {
   },
   {
     .name = "Glass Garden",
-    .hint = "Keep the crawler behind flowers. Line up the relay before waking the hunter.",
+    .hint = "Keep the roller behind grass. Line up the relay before waking the skull.",
     .rows = {
       "###########",
       "#~.C.TT.E.#",
@@ -190,7 +190,7 @@ const Room rooms[] = {
   },
   {
     .name = "Beacon Crown",
-    .hint = "Power the pad, turn the gate, then send the guard sailing into the strait.",
+    .hint = "Power the pad, turn the arrow, then raft the egg dragon into the water.",
     .rows = {
       "###########",
       "#...#~~..E#",
@@ -204,6 +204,57 @@ const Room rooms[] = {
       "#.@.#~~...#",
       "###########"
     }, .grant = {[TURN]=1}
+  },
+  {
+    .name = "Snail & Gorgon",
+    .hint = "Egg Snakey and push it east to shield Medusa's swords. Cross the cracked bridge.",
+    .rows = {
+      "###########",
+      "#~~~~.~~~~#",
+      "#~~~...~~~#",
+      "#..#...#VE#",
+      "#..#...#c.#",
+      "#..#.o.#.~#",
+      "#@*.K...o.#",
+      "#...###...#",
+      "#....G....#",
+      "#...~~~...#",
+      "###########"
+    }
+  },
+  {
+    .name = "Current Drift",
+    .hint = "Egg Snakey and push east into the river current. Ride the drift to the far heart.",
+    .rows = {
+      "###########",
+      "#~~~~~~~~~#",
+      "#~~~~~~~VE#",
+      "#~~~~~~~c~#",
+      "#~~~~~~~.o#",
+      "#@*.Krrr..#",
+      "#~~~~~~~.o#",
+      "#~~~~~~~~~#",
+      "#~~~~~~~~~#",
+      "#~~~~~~~~~#",
+      "###########"
+    }
+  },
+  {
+    .name = "Hall of Blades",
+    .hint = "Touch Leeper to lull it asleep. Dodge Rocky and Don Medusa's flying swords.",
+    .rows = {
+      "###########",
+      "#..#W..#VE#",
+      "#..#...#..#",
+      "#..#..B#c.#",
+      "#@.....#..#",
+      "#...L..#..#",
+      "#...o..#..#",
+      "#...##.#..#",
+      "#...#.o.Y.#",
+      "#...#.....#",
+      "###########"
+    }
   }
 };
 

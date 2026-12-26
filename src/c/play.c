@@ -53,9 +53,9 @@ static void tell(Play *p, const char *text) {
 }
 
 static void cycle(Play *p) {
-  static const char *const names[] = {"Bridge", "Hammer", "Turn gate"};
+  static const char *const names[] = {"Bridge", "Hammer", "Arrow"};
   game_cycle(&p->game);
-  tell(p, p->game.tools ? names[p->game.selected] : "No tools yet");
+  tell(p, p->game.tools ? names[p->game.selected] : "No powers yet");
 }
 
 void play_select(Play *p, bool pressed) {
@@ -92,8 +92,8 @@ void play_vertical(Play *p, bool up) {
     p->choice = (Choice)((p->choice + (up ? CHOICES-1 : 1)) % CHOICES);
   } else if (p->screen == PLAYING) {
     if (!up) cycle(p);
-    else if (!game_use(&p->game)) tell(p, p->game.tools ? "Align and face target" : "No tools yet");
-    else tell(p, "Tool used");
+    else if (!game_use(&p->game)) tell(p, p->game.tools ? "Align and face target" : "No powers yet");
+    else tell(p, "Power used");
   }
 }
 
@@ -109,7 +109,7 @@ void play_back(Play *p) {
 }
 
 void play_shoot(Play *p) {
-  if (p->screen == PLAYING && !game_fire(&p->game)) tell(p, "Find a charged star");
+  if (p->screen == PLAYING && !game_fire(&p->game)) tell(p, "Find a magic heart");
 }
 
 void play_down(Play *p, int x, int y) {

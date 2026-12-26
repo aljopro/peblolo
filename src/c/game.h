@@ -9,11 +9,16 @@ typedef enum { BRIDGE, HAMMER, TURN, TOOLS } Tool;
 typedef enum { ACTIVE, LOST, ESCAPED } Outcome;
 typedef struct { int8_t x, y; } Pos;
 
-// # wall, R rock, T pine, ~ river, ! lava, : sand, + flowers, ^>v< gates,
-// . floor, o star, * charged star, V beacon, E exit, = temporary bridge,
-// @ start (faces east), B crate, P relay (cover all with crates to light beacon),
-// S sentry, C crawler, H horizontal and D vertical patrol, M sleeping hunter.
-// Each nonzero grant is a one-use tool earned at that many collected stars.
+// # wall, R rock, T pine, ~ river, u/r/d/l river currents (N/E/S/W),
+// ! lava, : sand, + flowers/grass, ^>v< arrows, . floor,
+// o heart, * magic heart, V chest, E exit door,
+// = temporary bridge, c cracked bridge (2 uses), k badly cracked bridge (1 use),
+// @ start (faces east), B emerald block, P relay pad,
+// S Gol sentry, C Alma roller, H horizontal patrol, D vertical patrol,
+// M sleeping Skull, K Snakey (stationary harmless target/puzzle piece),
+// G stationary Medusa (immune, fires swords), W/Z Don Medusa (H/V patrol, fires swords),
+// L Leeper (falls permanently ASLEEP on contact), Y Rocky (charges & pins/pushes).
+// Each nonzero grant is a one-use power earned at that many collected hearts.
 typedef struct {
   const char *name, *hint;
   const char *rows[SIDE];
@@ -22,16 +27,16 @@ typedef struct {
 extern const Room rooms[];
 extern const int room_count;
 
-typedef enum { AWAKE, SHELL, GONE } Form;
+typedef enum { AWAKE, SHELL, GONE, ASLEEP } Form;
 typedef struct {
   Pos pos, home;
   char kind;
   Dir dir;
   Form form;
-  uint16_t timer; // Elapsed sentry charge, remaining shell life or return delay, in ticks
+  uint16_t timer; // Elapsed charge, remaining egg life or return delay, in ticks
   uint8_t cooldown;
 } Mob;
-typedef struct { Pos pos; Dir dir; bool hostile, live; } Bolt;
+typedef struct { Pos pos; Dir dir; bool hostile, live, sword; } Bolt;
 typedef struct {
   char map[SIDE][SIDE];
   uint8_t bridge[SIDE][SIDE]; // remaining ticks

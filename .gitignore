@@ -7,3 +7,5 @@ node_modules/
 __pycache__/
 *.pbw
 *.o
+art/previews/
+art/screenshots/

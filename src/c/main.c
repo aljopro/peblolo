@@ -2,16 +2,20 @@
 #include "art.h"
 #include "play.h"
 
-#define INK GColorFromHEX(0x000055)
-#define DEEP GColorFromHEX(0x005555)
-#define SEA GColorFromHEX(0x00aaaa)
-#define MINT GColorFromHEX(0x55ffcc)
-#define GOLD GColorFromHEX(0xffcc55)
-#define PAPER GColorFromHEX(0xffffaa)
-#define CORAL GColorFromHEX(0xff5555)
+// Exact Pebble Time 2 (emery) 64-color RGB222 palette
+#define BLACK   GColorFromHEX(0x000000)
+#define WHITE   GColorFromHEX(0xFFFFFF)
+#define MAGENTA GColorFromHEX(0xFF0055)
+#define PINK    GColorFromHEX(0xFF55AA)
+#define PEACH   GColorFromHEX(0xFFAA55)
+#define BROWN   GColorFromHEX(0xAA5500)
+#define GOLD    GColorFromHEX(0xFFFF55)
+#define CREAM   GColorFromHEX(0xFFFFAA)
+#define CYAN    GColorFromHEX(0x55FFFF)
+
 #define SMALL FONT_KEY_GOTHIC_14_BOLD
-#define BODY FONT_KEY_GOTHIC_18_BOLD
-#define HEAD FONT_KEY_GOTHIC_24_BOLD
+#define BODY  FONT_KEY_GOTHIC_18_BOLD
+#define HEAD  FONT_KEY_GOTHIC_24_BOLD
 
 enum { SAVE_KEY = 1 };
 static Window *window;
@@ -23,54 +27,36 @@ static bool touch;
 
 static void rect(GContext *ctx, GColor color, int x, int y, int w, int h) {
   graphics_context_set_fill_color(ctx, color);
-  graphics_fill_rect(ctx, GRect(x,y,w,h), 0, GCornerNone);
+  graphics_fill_rect(ctx, GRect(x, y, w, h), 0, GCornerNone);
+}
+
+static void label_box(GContext *ctx, const char *s, const char *font, GColor color,
+                      int x, int y, int w, int h, GTextAlignment align) {
+  graphics_context_set_text_color(ctx, color);
+  graphics_draw_text(ctx, s, fonts_get_system_font(font), GRect(x, y, w, h),
+                     GTextOverflowModeWordWrap, align, NULL);
 }
 
 static void label(GContext *ctx, const char *s, const char *font, GColor color, int y, int h) {
-  graphics_context_set_text_color(ctx, color);
-  graphics_draw_text(ctx, s, fonts_get_system_font(font), GRect(5,y,190,h),
-                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+  label_box(ctx, s, font, color, 20, y, 160, h, GTextAlignmentCenter);
 }
 
-static void button(GContext *ctx, const char *s) {
-  rect(ctx, SEA, 19, 195, 162, 28);
-  rect(ctx, MINT, 19, 192, 162, 28);
-  label(ctx, s, BODY, INK, 193, 25);
-}
-
-// Seven rows of hand-lettered capitals, with a two-pixel shadow at sunset.
-static void title(GContext *ctx) {
-  static const uint8_t glyphs[7][7] = {
-    {30,17,17,30,16,16,16}, {31,16,16,30,16,16,31}, {30,17,17,30,17,17,30},
-    {16,16,16,16,16,16,31}, {14,17,17,17,17,17,14},
-    {16,16,16,16,16,16,31}, {14,17,17,17,17,17,14}
-  };
-  for (int i = 0; i < 7; ++i) for (int y = 0; y < 7; ++y) {
-    for (int x = 0; x < 5; ++x) if (glyphs[i][y] & (16 >> x)) {
-      int left = 18 + i*24 + x*4, top = 12 + y*4;
-      rect(ctx, CORAL, left, top+3, 4, 4);
-      rect(ctx, y < 4 ? PAPER : GOLD, left, top, 4, 4);
-    }
-  }
-  for (int i = 0; i < 11; ++i) {
-    int x = 7 + i*18, y = 48 + i*31 % 19;
-    rect(ctx, PAPER, x, y, 2, 5);
-    rect(ctx, PAPER, x-1, y+2, 4, 1);
-  }
-  rect(ctx, DEEP, 0, 77, 200, 22);
-  for (int i = 0; i < 17; ++i) rect(ctx, SEA, (i*47)%195, 79+i*5%19, 10, 2);
-  rect(ctx, SEA, 66, 79, 68, 6);
-  rect(ctx, MINT, 74, 76, 52, 4);
-  art_hero(ctx, 91, 58, EAST);
+static void button(GContext *ctx, const char *s, int x, int y, int w, int h) {
+  rect(ctx, WHITE, x, y, w, h);
+  rect(ctx, MAGENTA, x + 2, y + 2, w - 4, h - 4);
+  label_box(ctx, s, BODY, WHITE, x + 2, y + (h - 24) / 2, w - 4, 24, GTextAlignmentCenter);
 }
 
 static void guide(GContext *ctx) {
-  label(ctx, rooms[play.room].name, HEAD, GOLD, 3, 31);
-  label(ctx, rooms[play.room].hint, BODY, GColorWhite, 37, 86);
-  rect(ctx, SEA, 14, 127, 172, 1);
-  label(ctx, touch ? "Swipe: face   Select: walk\nTap: shoot   Up: tool\nDown: cycle   Back: pause" :
-                     "Up / Down: turn\nHold Up: fire   Hold Down: tool\nPause to cycle tools", SMALL, MINT, 133, 57);
-  button(ctx, "Resume");
+  art_frame(ctx);
+  label(ctx, rooms[play.room].name, BODY, GOLD, 22, 26);
+  rect(ctx, PEACH, 28, 49, 144, 1);
+  label(ctx, rooms[play.room].hint, SMALL, WHITE, 54, 72);
+  rect(ctx, BROWN, 28, 128, 144, 1);
+  label(ctx, touch ? "Swipe: face  Select: walk\nTap: shoot  Up: power\nDown: cycle  Back: pause" :
+                     "Up / Down: turn\nHold Up: shoot\nHold Down: use power",
+        SMALL, CYAN, 130, 48);
+  button(ctx, "Resume", 30, 181, 140, 26);
 }
 
 static void draw(Layer *layer, GContext *ctx) {
@@ -78,48 +64,59 @@ static void draw(Layer *layer, GContext *ctx) {
   if (play.screen == PLAYING) {
     art_game(ctx, &play.game, play.room, play.lives);
     if (play.notice_left) {
-      rect(ctx, INK, 0, 199, 200, 29);
-      label(ctx, play.notice, BODY, PAPER, 200, 26);
+      rect(ctx, BLACK, 0, 200, 200, 28);
+      rect(ctx, PEACH, 0, 200, 200, 1);
+      label_box(ctx, play.notice, BODY, CREAM, 4, 201, 192, 26, GTextAlignmentCenter);
     }
     return;
   }
-  rect(ctx, INK, 0, 0, 200, 228);
+
   char line[44];
   if (play.screen == HARBOR) {
-    title(ctx);
-    snprintf(line, sizeof line, "%s  ISLAND %02d / %02d  %s", play.unlocked ? "<" : "",
-             play.room+1, room_count, play.unlocked ? ">" : "");
-    label(ctx, line, SMALL, MINT, 103, 21);
-    label(ctx, rooms[play.room].name, HEAD, GColorWhite, 120, 32);
-    label(ctx, touch ? "Swipe to face  /  Select to walk\nTap to shoot  /  Back for help" :
-                       "Up / Down to turn\nBack for help", SMALL, PAPER, 151, 39);
-    button(ctx, play.completed ? "Select to replay" : "Select to land");
+    art_title(ctx);
+    snprintf(line, sizeof line, "%s ROOM %02d / %02d %s",
+             play.unlocked ? "<" : "", play.room + 1, room_count, play.unlocked ? ">" : "");
+    label_box(ctx, line, SMALL, CYAN, 4, 161, 192, 16, GTextAlignmentCenter);
+    label_box(ctx, rooms[play.room].name, BODY, CREAM, 4, 174, 192, 22, GTextAlignmentCenter);
+    button(ctx, play.completed ? "Select to replay" : "Select to play", 22, 197, 156, 26);
   } else if (play.screen == PAUSED) {
-    static const char *const choices[] = {"Resume", "Hint & controls", "Cycle tool", "Restart  (-1 life)", "Island select"};
-    label(ctx, "PAUSED", SMALL, MINT, 5, 20);
-    label(ctx, rooms[play.room].name, HEAD, PAPER, 21, 34);
+    static const char *const choices[] = {
+      "Resume", "Hint & controls", "Cycle power", "Restart (-1 life)", "Room select"
+    };
+    art_frame(ctx);
+    label(ctx, "PAUSED", BODY, PINK, 22, 24);
+    label(ctx, rooms[play.room].name, SMALL, CREAM, 44, 16);
+    rect(ctx, PEACH, 28, 62, 144, 1);
     for (int i = 0; i < CHOICES; ++i) {
       bool chosen = play.choice == (Choice)i;
-      int y = 62 + i*32;
-      if (chosen) rect(ctx, MINT, 15, y, 170, 30);
-      label(ctx, choices[i], BODY, chosen ? INK : GColorWhite, y+1, 27);
+      int y = 69 + i * 26;
+      if (chosen) {
+        rect(ctx, WHITE, 26, y, 148, 23);
+        rect(ctx, MAGENTA, 28, y + 2, 144, 19);
+        art_hero(ctx, 29, y + 2, EAST);
+        label_box(ctx, choices[i], SMALL, WHITE, 48, y + 3, 122, 18, GTextAlignmentCenter);
+      } else {
+        label(ctx, choices[i], SMALL, WHITE, y + 3, 18);
+      }
     }
-  } else if (play.screen == GUIDE) guide(ctx);
-  else {
-    title(ctx);
+    rect(ctx, BROWN, 28, 199, 144, 1);
+  } else if (play.screen == GUIDE) {
+    guide(ctx);
+  } else {
+    art_title(ctx);
     if (play.screen == ARRIVAL) {
-      label(ctx, "Beacon alight!", HEAD, GOLD, 105, 33);
-      label(ctx, rooms[play.room].name, BODY, GColorWhite, 145, 33);
-      button(ctx, "Next island");
+      label_box(ctx, "Chest claimed!", HEAD, GOLD, 4, 160, 192, 26, GTextAlignmentCenter);
+      label_box(ctx, rooms[play.room].name, SMALL, CREAM, 4, 183, 192, 15, GTextAlignmentCenter);
+      button(ctx, "Next room", 22, 198, 156, 25);
     } else if (play.screen == FINISHED) {
-      label(ctx, "All beacons lit!", HEAD, GOLD, 105, 33);
-      label(ctx, "The fleet can sail home.", BODY, GColorWhite, 145, 35);
-      button(ctx, "Return to harbor");
+      label_box(ctx, "All chests claimed!", BODY, GOLD, 4, 161, 192, 22, GTextAlignmentCenter);
+      label_box(ctx, "The castle is free!", SMALL, CREAM, 4, 181, 192, 15, GTextAlignmentCenter);
+      button(ctx, "Return to title", 22, 198, 156, 25);
     } else {
-      label(ctx, play.lives ? "Light lost" : "Out of light", HEAD, GOLD, 105, 33);
+      label_box(ctx, play.lives ? "Life lost" : "Game over", HEAD, GOLD, 4, 160, 192, 26, GTextAlignmentCenter);
       snprintf(line, sizeof line, "%d %s left", play.lives, play.lives == 1 ? "life" : "lives");
-      label(ctx, play.lives ? line : "Islands stay unlocked.", BODY, GColorWhite, 145, 35);
-      button(ctx, play.lives ? "Try again" : "Return to harbor");
+      label_box(ctx, play.lives ? line : "Rooms stay unlocked.", SMALL, CREAM, 4, 183, 192, 15, GTextAlignmentCenter);
+      button(ctx, play.lives ? "Try again" : "Return to title", 22, 198, 156, 25);
     }
   }
 }
@@ -143,7 +140,7 @@ static void refresh(void) {
   uint32_t state = play_checkpoint(&play);
   if (saved != state && persist_write_int(SAVE_KEY, state) > 0) saved = state;
   if (play.screen == PLAYING) {
-    if (!timer) timer = app_timer_register(1000/HZ, tick, NULL);
+    if (!timer) timer = app_timer_register(1000 / HZ, tick, NULL);
   } else if (timer) {
     app_timer_cancel(timer);
     timer = NULL;

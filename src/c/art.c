@@ -1,335 +1,533 @@
 #include "art.h"
+#include "sprites_data.h"
 
 #include <stdio.h>
 #include <string.h>
 
-enum { SCREEN_W = 200, SCREEN_H = 228, FIELD_X = 1, FIELD_Y = 1,
-       TILE = 18, FIELD_PIXELS = 198, HUD_Y = 200 };
+enum {
+  SCREEN_W = 200,
+  SCREEN_H = 228,
+  FIELD_X = 1,
+  FIELD_Y = 1,
+  TILE = 18,
+  HUD_Y = 200
+};
 
-#define C(hex) GColorFromHEX(hex)
-#define ink C(0x071522)
-#define deep C(0x000055)
-#define stone C(0x405567)
-#define stone_hi C(0x718A98)
-#define water C(0x0055aa)
-#define water_hi C(0x55aaff)
-#define gold C(0xFFD66B)
-#define cream C(0xFFF3D1)
-#define leaf C(0x39765C)
-#define leaf_hi C(0x7AC58D)
-#define sand C(0xC69C67)
-#define coral C(0xF27659)
-#define violet C(0x8F83D7)
-#define pale C(0xD5E4E7)
+// Exact Pebble Time 2 (emery) 64-color GColor8.argb values: 0xC0 | (r<<4) | (g<<2) | b
+#define ARGB_BLACK    0xC0
+#define ARGB_WHITE    0xFF
+#define ARGB_SKY      0xDB  // #55AAFF
+#define ARGB_GOLD     0xFD  // #FFFF55
+#define ARGB_PEACH    0xF9  // #FFAA55
+#define ARGB_BROWN    0xE4  // #AA5500
+#define ARGB_CREAM    0xFE  // #FFFFAA
+#define ARGB_ORANGE   0xF4  // #FF5500
+#define ARGB_MAGENTA  0xF1  // #FF0055
+#define ARGB_PINK     0xF6  // #FF55AA
+#define ARGB_GREEN    0xD8  // #55FF55? Wait: R=01, G=11, B=01 -> 0xDD
+#undef ARGB_GREEN
+#define ARGB_GREEN    0xDD  // #55FF55
+#define ARGB_CYAN     0xDF  // #55FFFF
 
-static void fill(GContext *ctx, int x, int y, int w, int h, GColor color) {
-  graphics_context_set_fill_color(ctx, color);
-  graphics_fill_rect(ctx, GRect(x, y, w, h), 0, GCornerNone);
+#define GC(argb_val) ((GColor8){.argb = (argb_val)})
+
+static void fb_hline(GBitmap *fb, int x, int y, int w, uint8_t color) {
+  if (y < 0 || y >= SCREEN_H || w <= 0) return;
+  GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)y);
+  int x0 = x < info.min_x ? info.min_x : x;
+  int x1 = x + w - 1;
+  if (x1 > info.max_x) x1 = info.max_x;
+  if (x0 > x1) return;
+  memset(info.data + x0, color, (size_t)(x1 - x0 + 1));
 }
 
-static void line(GContext *ctx, int x1, int y1, int x2, int y2, GColor color) {
-  graphics_context_set_stroke_color(ctx, color);
-  graphics_draw_line(ctx, GPoint(x1, y1), GPoint(x2, y2));
+static void fb_rect(GBitmap *fb, int x, int y, int w, int h, uint8_t color) {
+  if (w <= 0 || h <= 0) return;
+  int y0 = y < 0 ? 0 : y;
+  int y1 = y + h;
+  if (y1 > SCREEN_H) y1 = SCREEN_H;
+  for (int r = y0; r < y1; ++r) {
+    fb_hline(fb, x, r, w, color);
+  }
 }
 
-static void dot(GContext *ctx, int x, int y, GColor color) {
-  fill(ctx, x, y, 2, 2, color);
+static void fb_ellipse(GBitmap *fb, int cx, int cy, int rx, int ry, uint8_t color) {
+  if (rx <= 0 || ry <= 0) return;
+  int32_t rx2 = rx * rx;
+  int32_t ry2 = ry * ry;
+  int32_t limit = rx2 * ry2;
+  for (int dy = -ry; dy <= ry; ++dy) {
+    int y = cy + dy;
+    if (y < 0 || y >= SCREEN_H) continue;
+    int32_t dy2 = dy * dy;
+    int x0 = cx - rx;
+    int x1 = cx + rx;
+    while (x0 <= cx && (int32_t)(x0 - cx) * (x0 - cx) * ry2 + dy2 * rx2 > limit) ++x0;
+    while (x1 >= cx && (int32_t)(x1 - cx) * (x1 - cx) * ry2 + dy2 * rx2 > limit) --x1;
+    if (x0 <= x1) fb_hline(fb, x0, y, x1 - x0 + 1, color);
+  }
 }
 
-static void tile_base(GContext *ctx, int x, int y, char t, unsigned variation) {
-  fill(ctx, x, y, TILE, TILE, deep);
-  switch (t) {
-    case '#':
-      fill(ctx, x, y, TILE, TILE, stone);
-      fill(ctx, x, y, TILE, 2, stone_hi);
-      fill(ctx, x, y, 2, TILE, stone_hi);
-      fill(ctx, x + 2, y + 8, 15, 1, ink);
-      fill(ctx, x + 9, y + 1, 1, 7, ink);
-      fill(ctx, x + 4, y + 9, 1, 8, ink);
-      fill(ctx, x + 13, y + 9, 1, 8, ink);
-      break;
-    case 'R':
-      fill(ctx, x + 2, y + 4, 14, 11, stone);
-      fill(ctx, x + 4, y + 2, 10, 3, stone_hi);
-      fill(ctx, x + 5, y + 5, 8, 2, pale);
-      fill(ctx, x + 3, y + 14, 13, 2, ink);
-      fill(ctx, x + 10, y + 9, 3, 1, deep);
-      break;
-    case 'T':
-      fill(ctx, x + 7, y + 11, 4, 6, sand);
-      for (int i = 0; i < 3; ++i) {
-        int left = x + 3 + i, top = y + 10 - 4*i;
-        fill(ctx, left-1, top+2, 14-2*i, 3, leaf);
-        fill(ctx, left+1, top, 10-2*i, 3, C(0x00aa55));
-        fill(ctx, left+2, top, 4, 2, leaf_hi);
+static void fb_blit(GBitmap *fb, int dx, int dy, const Sprite *sp) {
+  int row_bytes = sp->w >> 1;
+  int sy0 = dy < 0 ? -dy : 0;
+  int sy1 = sp->h;
+  if (dy + sy1 > SCREEN_H) sy1 = SCREEN_H - dy;
+  for (int sy = sy0; sy < sy1; ++sy) {
+    int y = dy + sy;
+    GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)y);
+    const uint8_t *src = sp->px + sy * row_bytes;
+    uint8_t *dst = info.data;
+    int min_x = info.min_x;
+    int max_x = info.max_x;
+    for (int bx = 0; bx < row_bytes; ++bx) {
+      uint8_t pair = src[bx];
+      uint8_t i0 = (uint8_t)(pair >> 4);
+      uint8_t i1 = (uint8_t)(pair & 0x0F);
+      int x0 = dx + (bx << 1);
+      int x1 = x0 + 1;
+      if (i0 && x0 >= min_x && x0 <= max_x) dst[x0] = sp->pal[i0];
+      if (i1 && x1 >= min_x && x1 <= max_x) dst[x1] = sp->pal[i1];
+    }
+  }
+}
+
+static void fb_blit_crop_h(GBitmap *fb, int dx, int dy, const Sprite *sp, int max_h) {
+  Sprite cropped = *sp;
+  if (max_h < cropped.h) cropped.h = (uint8_t)max_h;
+  fb_blit(fb, dx, dy, &cropped);
+}
+
+static void fb_wall_shadow(GBitmap *fb, int x, int y, bool left, bool top) {
+  if (left) {
+    for (int dy = 0; dy < TILE; ++dy) {
+      int py = y + dy;
+      if (py < 0 || py >= SCREEN_H) continue;
+      GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)py);
+      for (int dx = 0; dx < 4; ++dx) {
+        int px = x + dx;
+        if (((dx + dy) & 1) == 0 && px >= info.min_x && px <= info.max_x) {
+          info.data[px] = ARGB_BLACK;
+        }
       }
-      break;
-    case '~':
-      fill(ctx, x, y, TILE, TILE, water);
-      fill(ctx, x + 2 + (variation % 4), y + 4, 7, 1, water_hi);
-      fill(ctx, x + 10 - (variation % 3), y + 9, 6, 1, water_hi);
-      fill(ctx, x + 3, y + 14, 5, 1, C(0x70C7C6));
-      break;
-    case '!':
-      fill(ctx, x, y, TILE, TILE, C(0x542B3B));
-      fill(ctx, x + 2, y + 3, 14, 12, C(0xD64D42));
-      fill(ctx, x + 4, y + 7, 10, 8, C(0xFF8C48));
-      fill(ctx, x + 7, y + 4, 4, 4, gold);
-      fill(ctx, x + 1, y + 15, 16, 2, ink);
-      break;
-    case ':':
-      fill(ctx, x, y, TILE, TILE, C(0x9B805C));
-      dot(ctx, x + 3, y + 4, C(0xE6C58A));
-      dot(ctx, x + 12, y + 7, sand);
-      dot(ctx, x + 7, y + 13, C(0xE6C58A));
-      break;
-    case '+':
-      fill(ctx, x, y, TILE, TILE, C(0x244A48));
-      fill(ctx, x + 8, y + 6, 2, 9, leaf_hi);
-      fill(ctx, x + 5, y + 9, 3, 2, leaf);
-      fill(ctx, x + 10, y + 11, 3, 2, leaf);
-      fill(ctx, x + 7, y + 3, 4, 4, coral);
-      dot(ctx, x + 6, y + 4, gold);
-      break;
-    case '=':
-      fill(ctx, x, y, TILE, TILE, water);
-      fill(ctx, x + 1, y + 4, 16, 10, sand);
-      fill(ctx, x + 1, y + 4, 16, 2, C(0xE4C590));
-      fill(ctx, x + 3, y + 8, 2, 2, stone_hi);
-      fill(ctx, x + 13, y + 8, 2, 2, stone_hi);
-      break;
-    default:
-      if ((variation & 3) == 0) dot(ctx, x + 3, y + 4, C(0x315065));
-      break;
-  }
-}
-
-static void pointer(GContext *ctx, int x, int y, Dir d, GColor color) {
-  static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
-  for (int i = 0; i < 4; ++i) {
-    int cx = x + vx[d]*(2-i), cy = y + vy[d]*(2-i);
-    if (vx[d]) fill(ctx, cx, cy-i, 1, 2*i+1, color);
-    else fill(ctx, cx-i, cy, 2*i+1, 1, color);
-  }
-}
-
-static void draw_gate(GContext *ctx, int x, int y, char t) {
-  fill(ctx, x + 2, y + 2, 14, 14, violet);
-  fill(ctx, x + 3, y + 3, 12, 12, C(0x5500aa));
-  Dir d = t == '^' ? NORTH : t == '>' ? EAST : t == 'v' ? SOUTH : WEST;
-  pointer(ctx, x+9, y+9, d, cream);
-}
-
-static void draw_star(GContext *ctx, int x, int y, bool charged) {
-  GColor c = charged ? cream : gold;
-  fill(ctx, x + 8, y + 3, 2, 12, c);
-  fill(ctx, x + 3, y + 8, 12, 2, c);
-  fill(ctx, x + 5, y + 5, 8, 8, c);
-  fill(ctx, x + 6, y + 6, 6, 6, charged ? C(0x76E1D2) : C(0xFFAA55));
-  dot(ctx, x + 8, y + 8, cream);
-}
-
-static void draw_beacon(GContext *ctx, int x, int y, bool lit) {
-  fill(ctx, x + 3, y + 5, 12, 11, ink);
-  fill(ctx, x + 5, y + 7, 8, 8, lit ? C(0x2B8A87) : stone);
-  fill(ctx, x + 4, y + 4, 10, 3, stone_hi);
-  fill(ctx, x + 7, y + 2, 4, 4, lit ? gold : pale);
-  if (lit) {
-    fill(ctx, x + 8, y, 2, 2, cream);
-    dot(ctx, x + 3, y + 3, gold);
-    dot(ctx, x + 13, y + 2, gold);
-  } else {
-    fill(ctx, x + 8, y + 8, 2, 4, violet);
-  }
-}
-
-static void draw_exit(GContext *ctx, int x, int y, bool open) {
-  fill(ctx, x + 3, y + 2, 12, 14, open ? C(0x255F57) : C(0x394858));
-  fill(ctx, x + 5, y + 4, 8, 12, open ? C(0x4A9B78) : stone);
-  fill(ctx, x + 6, y + 5, 6, 10, open ? C(0x91D79C) : C(0x65737C));
-  fill(ctx, x + 8, y + 9, 2, 2, gold);
-  if (open) { dot(ctx, x + 7, y + 3, cream); dot(ctx, x + 11, y + 3, cream); }
-  else { fill(ctx, x + 6, y + 6, 6, 2, ink); }
-}
-
-static void draw_block(GContext *ctx, int x, int y, bool on_relay) {
-  fill(ctx, x + 2, y + 2, 14, 14, on_relay ? C(0x287C75) : C(0x986C4C));
-  fill(ctx, x + 3, y + 3, 12, 12, on_relay ? C(0x56AA86) : C(0xD0A16D));
-  fill(ctx, x + 4, y + 4, 10, 2, on_relay ? C(0xB3E5A0) : C(0xF0CC8A));
-  line(ctx, x + 5, y + 5, x + 12, y + 12, on_relay ? C(0x215E55) : C(0x78533F));
-  line(ctx, x + 12, y + 5, x + 5, y + 12, on_relay ? C(0x215E55) : C(0x78533F));
-  dot(ctx, x + 3, y + 3, on_relay ? gold : cream);
-  if (on_relay) {
-    fill(ctx, x + 7, y + 7, 4, 4, C(0x2B9A84));
-    dot(ctx, x + 8, y + 8, cream);
-  }
-}
-
-static void draw_relay(GContext *ctx, int x, int y, bool active) {
-  fill(ctx, x + 4, y + 5, 10, 10, ink);
-  fill(ctx, x + 5, y + 6, 8, 8, active ? C(0x2B9A84) : violet);
-  fill(ctx, x + 7, y + 2, 4, 4, active ? gold : pale);
-  fill(ctx, x + 8, y + 8, 2, 4, cream);
-  fill(ctx, x + 6, y + 9, 6, 2, cream);
-}
-
-void art_hero(GContext *ctx, int x, int y, Dir dir) {
-  // A lantern beetle: shell, wing seams, six feet, glowing head and directional feelers.
-  fill(ctx, x + 3, y + 7, 12, 9, ink);
-  fill(ctx, x + 4, y + 6, 10, 9, C(0x2D806A));
-  fill(ctx, x + 5, y + 7, 8, 6, C(0x55B77C));
-  fill(ctx, x + 8, y + 7, 2, 7, C(0x24664F));
-  fill(ctx, x + 5, y + 5, 8, 3, leaf_hi);
-  fill(ctx, x + 6, y + 2, 6, 5, gold);
-  fill(ctx, x + 7, y + 3, 4, 3, cream);
-  dot(ctx, x + 8, y + 4, C(0xFFFCDB));
-  line(ctx, x + 6, y + 7, x + 4, y + 4, pale);
-  line(ctx, x + 11, y + 7, x + 13, y + 4, pale);
-  line(ctx, x + 5, y + 11, x + 2, y + 13, ink);
-  line(ctx, x + 12, y + 11, x + 15, y + 13, ink);
-  line(ctx, x + 6, y + 14, x + 4, y + 17, ink);
-  line(ctx, x + 11, y + 14, x + 13, y + 17, ink);
-  static const int tx[] = {9, 15, 9, 2}, ty[] = {2, 9, 15, 9};
-  pointer(ctx, x+tx[dir], y+ty[dir], dir, C(0xffff00));
-}
-
-static void draw_mob(GContext *ctx, const Mob *m, int x, int y, bool hunter_awake) {
-  if (m->form == GONE) return;
-  if (m->form == SHELL) {
-    fill(ctx, x + 3, y + 8, 12, 5, ink);
-    fill(ctx, x + 4, y + 5, 10, 7, C(0xD6AA70));
-    fill(ctx, x + 6, y + 4, 6, 2, cream);
-    fill(ctx, x + 8, y + 6, 2, 5, C(0x8C6547));
-    dot(ctx, x + 14, y + 6, m->timer < 2*HZ ? coral : water_hi);
-    fill(ctx, x+3, y+14, (m->timer*12 + 8*HZ-1)/(8*HZ), 2, m->timer < 2*HZ ? coral : cream);
-    return;
-  }
-  if (m->kind == 'M') {
-    fill(ctx, x + 3, y + 9, 12, 6, ink);
-    fill(ctx, x + 4, y + 7, 10, 7, violet);
-    fill(ctx, x + 5, y + 5, 8, 4, C(0xC7B8FF));
-    fill(ctx, x + 6, y + 7, 2, hunter_awake ? 3 : 1, hunter_awake ? gold : ink);
-    fill(ctx, x + 10, y + 7, 2, hunter_awake ? 3 : 1, hunter_awake ? gold : ink);
-    line(ctx, x + 5, y + 14, x + 13, y + 14, pale);
-    dot(ctx, x + 12, y + 4, gold);
-  } else {
-    GColor body = m->kind == 'S' ? coral : (m->kind == 'C' ? leaf_hi : violet);
-    fill(ctx, x + 3, y + 7, 12, 8, ink);
-    fill(ctx, x + 4, y + 5, 10, 9, body);
-    fill(ctx, x + 6, y + 4, 6, 3, m->kind == 'S' ? C(0xFFB16E) : pale);
-    fill(ctx, x + 6, y + 8, 2, 2, cream);
-    fill(ctx, x + 10, y + 8, 2, 2, cream);
-    fill(ctx, x + 7, y + 9, 1, 1, ink);
-    fill(ctx, x + 11, y + 9, 1, 1, ink);
-    if (m->kind == 'H') {
-      fill(ctx, x + 6, y + 12, 6, 2, C(0xB7A8EF));
-    } else if (m->kind == 'D') {
-      fill(ctx, x + 7, y + 6, 2, 6, C(0xB7A8EF));
-    }
-    if (m->kind == 'H' || m->kind == 'D') {
-      line(ctx, x + 5, y + 14, x + 3, y + 16, ink);
-      line(ctx, x + 12, y + 14, x + 14, y + 16, ink);
-    } else {
-      line(ctx, x + 5, y + 12, x + 3, y + 14, ink);
-      line(ctx, x + 12, y + 12, x + 14, y + 14, ink);
     }
   }
-  if (m->kind == 'S') {
-    int cx = x + 9, cy = y + 9;
-    switch (m->dir) {
-      case NORTH: cy = y + 2; break;
-      case EAST:  cx = x + 16; break;
-      case SOUTH: cy = y + 16; break;
-      case WEST:  cx = x + 2; break;
+  if (top) {
+    for (int dy = 0; dy < 3; ++dy) {
+      int py = y + dy;
+      if (py < 0 || py >= SCREEN_H) continue;
+      GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)py);
+      for (int dx = 0; dx < TILE; ++dx) {
+        int px = x + dx;
+        if (((dx + dy) & 1) == 0 && px >= info.min_x && px <= info.max_x) {
+          info.data[px] = ARGB_BLACK;
+        }
+      }
     }
-    fill(ctx, cx - 1, cy - 1, 3, 3, gold);
-    if (m->timer) fill(ctx, x+2, y, 1+m->timer*14/HZ, 2, coral);
   }
 }
 
-static void draw_bolt(GContext *ctx, const Bolt *b, int x, int y) {
-  GColor c = b->hostile ? coral : C(0x71E5D3);
-  fill(ctx, x + 5, y + 7, 8, 4, ink);
-  fill(ctx, x + 7, y + 5, 4, 8, ink);
-  fill(ctx, x + 7, y + 6, 4, 6, c);
-  fill(ctx, x + 6, y + 7, 6, 4, c);
-  dot(ctx, x + 8, y + 8, cream);
-  switch (b->dir) {
-    case NORTH: fill(ctx, x + 7, y + 3, 4, 3, c); break;
-    case EAST: fill(ctx, x + 12, y + 7, 3, 4, c); break;
-    case SOUTH: fill(ctx, x + 7, y + 12, 4, 3, c); break;
-    case WEST: fill(ctx, x + 3, y + 7, 3, 4, c); break;
+static bool is_wall(const Game *g, int row, int col) {
+  return row >= 0 && row < SIDE && col >= 0 && col < SIDE && g->map[row][col] == '#';
+}
+
+static const Sprite *sword_sprite(Dir dir) {
+  switch (dir) {
+    case NORTH: return &SPR_SWORD_N;
+    case EAST:  return &SPR_SWORD_E;
+    case SOUTH: return &SPR_SWORD_S;
+    case WEST:  return &SPR_SWORD_W;
   }
+  return &SPR_SWORD_E;
+}
+
+static bool is_water_tile(char c) {
+  return c == '~' || c == 'u' || c == 'r' || c == 'd' || c == 'l';
+}
+
+static bool is_land(const Game *g, int row, int col) {
+  if (row < 0 || row >= SIDE || col < 0 || col >= SIDE) return false;
+  char c = g->map[row][col];
+  return !is_water_tile(c) && c != '!' && c != '#';
+}
+
+static const Sprite *hero_sprite(Dir dir, bool step) {
+  switch (dir) {
+    case NORTH: return &SPR_HERO_N;
+    case EAST:  return step ? &SPR_HERO_E2 : &SPR_HERO_E;
+    case SOUTH: return step ? &SPR_HERO_S2 : &SPR_HERO_S;
+    case WEST:  return &SPR_HERO_W;
+  }
+  return &SPR_HERO_S;
+}
+
+static const Sprite *sentry_sprite(Dir dir) {
+  switch (dir) {
+    case NORTH: return &SPR_SENTRY_N;
+    case EAST:  return &SPR_SENTRY_E;
+    case SOUTH: return &SPR_SENTRY_S;
+    case WEST:  return &SPR_SENTRY_W;
+  }
+  return &SPR_SENTRY_S;
+}
+
+static void draw_box_outline(GContext *ctx, int x, int y, int w, int h,
+                             uint8_t outer, uint8_t inner) {
+  graphics_context_set_stroke_color(ctx, GC(outer));
+  graphics_draw_rect(ctx, GRect(x, y, w, h));
+  graphics_context_set_stroke_color(ctx, GC(inner));
+  graphics_draw_rect(ctx, GRect(x + 1, y + 1, w - 2, h - 2));
 }
 
 static void hud_text(GContext *ctx, const char *s, int x, int y, int w,
-                     GColor color, GTextAlignment align) {
-  graphics_context_set_text_color(ctx, color);
+                     uint8_t argb, GTextAlignment align) {
+  graphics_context_set_text_color(ctx, GC(argb));
   graphics_draw_text(ctx, s, fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
-                     GRect(x, y, w, 20), GTextOverflowModeTrailingEllipsis, align, NULL);
+                     GRect(x, y, w, 18), GTextOverflowModeTrailingEllipsis, align, NULL);
+}
+
+void art_hero(GContext *ctx, int x, int y, Dir dir) {
+  GBitmap *fb = graphics_capture_frame_buffer(ctx);
+  if (!fb) return;
+  fb_blit(fb, x, y, hero_sprite(dir, false));
+  graphics_release_frame_buffer(ctx, fb);
+}
+
+void art_frame(GContext *ctx) {
+  GBitmap *fb = graphics_capture_frame_buffer(ctx);
+  if (!fb) return;
+  fb_rect(fb, 0, 0, SCREEN_W, SCREEN_H, ARGB_BLACK);
+  for (int c = 0; c < SIDE; ++c) {
+    fb_blit(fb, FIELD_X + c * TILE, FIELD_Y, &SPR_WALL_OUTER);
+    fb_blit(fb, FIELD_X + c * TILE, SCREEN_H - TILE - 1, &SPR_WALL_OUTER);
+  }
+  for (int r = 1; r < SIDE; ++r) {
+    int y = FIELD_Y + r * TILE;
+    fb_blit(fb, FIELD_X, y, &SPR_WALL_OUTER_SIDE);
+    fb_blit(fb, FIELD_X + (SIDE - 1) * TILE, y, &SPR_WALL_OUTER_SIDE);
+  }
+  fb_blit_crop_h(fb, FIELD_X, FIELD_Y + SIDE * TILE, &SPR_WALL_OUTER_SIDE, 10);
+  fb_blit_crop_h(fb, FIELD_X + (SIDE - 1) * TILE, FIELD_Y + SIDE * TILE, &SPR_WALL_OUTER_SIDE, 10);
+  graphics_release_frame_buffer(ctx, fb);
+}
+
+// Compact 3x5 bitmap glyphs for crisp "ADVENTURES OF" banner above the logo.
+#define G3(r0, r1, r2, r3, r4) \
+  ((uint16_t)(((r0) << 12) | ((r1) << 9) | ((r2) << 6) | ((r3) << 3) | (r4)))
+
+static uint16_t glyph_3x5(char ch) {
+  switch (ch) {
+    case 'A': return G3(02, 05, 07, 05, 05); // .#. #.# ### #.# #.#
+    case 'D': return G3(06, 05, 05, 05, 06); // ##. #.# #.# #.# ##.
+    case 'E': return G3(07, 04, 06, 04, 07); // ### #.. ##. #.. ###
+    case 'F': return G3(07, 04, 06, 04, 04); // ### #.. ##. #.. #..
+    case 'N': return G3(07, 05, 05, 05, 05); // ### #.# #.# #.# #.#
+    case 'O': return G3(07, 05, 05, 05, 07); // ### #.# #.# #.# ###
+    case 'R': return G3(07, 05, 06, 05, 05); // ### #.# ##. #.# #.#
+    case 'S': return G3(07, 04, 07, 01, 07); // ### #.. ### ..# ###
+    case 'T': return G3(07, 02, 02, 02, 02); // ### .#. .#. .#. .#.
+    case 'U': return G3(05, 05, 05, 05, 07); // #.# #.# #.# #.# ###
+    case 'V': return G3(05, 05, 05, 05, 02); // #.# #.# #.# #.# .#.
+    default:  return 0;
+  }
+}
+
+static void fb_text_3x5(GBitmap *fb, const char *s, int x, int y, int sc,
+                        uint8_t color, uint8_t shadow) {
+  for (int pass = 0; pass < 2; ++pass) {
+    int cx = x;
+    uint8_t col = pass == 0 ? shadow : color;
+    int ox = pass == 0 ? sc : 0;
+    int oy = pass == 0 ? sc : 0;
+    for (const char *p = s; *p; ++p) {
+      uint16_t bits = glyph_3x5(*p);
+      for (int r = 0; r < 5; ++r) {
+        int row = (bits >> ((4 - r) * 3)) & 7;
+        for (int c = 0; c < 3; ++c) {
+          if (row & (1 << (2 - c))) {
+            fb_rect(fb, cx + c * sc + ox, y + r * sc + oy, sc, sc, col);
+          }
+        }
+      }
+      cx += 4 * sc;
+    }
+  }
+}
+
+static const uint8_t logo_glyphs[7][7] = {
+  {0x1E, 0x1F, 0x1B, 0x1F, 0x1E, 0x18, 0x18}, // P
+  {0x1F, 0x1F, 0x18, 0x1E, 0x18, 0x1F, 0x1F}, // E
+  {0x1E, 0x1B, 0x1B, 0x1E, 0x1B, 0x1B, 0x1E}, // B
+  {0x18, 0x18, 0x18, 0x18, 0x18, 0x1F, 0x1F}, // L
+  {0x0E, 0x1F, 0x1B, 0x1B, 0x1B, 0x1F, 0x0E}, // O
+  {0x18, 0x18, 0x18, 0x18, 0x18, 0x1F, 0x1F}, // L
+  {0x0E, 0x1F, 0x1B, 0x1B, 0x1B, 0x1F, 0x0E}, // O
+};
+
+void art_title(GContext *ctx) {
+  GBitmap *fb = graphics_capture_frame_buffer(ctx);
+  if (!fb) return;
+
+  // Sky-blue upper backdrop + black lower info area
+  fb_rect(fb, 0, 0, SCREEN_W, 105, ARGB_SKY);
+  fb_rect(fb, 0, 159, SCREEN_W, SCREEN_H - 159, ARGB_BLACK);
+
+  // Fluffy white NES clouds behind logo
+  fb_ellipse(fb, 18, 52, 34, 22, ARGB_WHITE);
+  fb_ellipse(fb, 54, 42, 32, 20, ARGB_WHITE);
+  fb_ellipse(fb, 109, 41, 37, 21, ARGB_WHITE);
+  fb_ellipse(fb, 161, 43, 27, 19, ARGB_WHITE);
+  fb_ellipse(fb, 191, 48, 23, 18, ARGB_WHITE);
+  fb_ellipse(fb, 100, 78, 110, 30, ARGB_WHITE);
+
+  // Subtitle sitting cleanly inside the blue sky above the clouds
+  const char *sub = "ADVENTURES OF";
+  int sub_w = (int)strlen(sub) * 8 - 2;
+  fb_text_3x5(fb, sub, (SCREEN_W - sub_w) / 2, 10, 2, ARGB_WHITE, ARGB_BLACK);
+
+  // Chunky peach-gold PEBLOLO block logo with thick black outline
+  const int px_s = 4;
+  const int adv = 5 * px_s + 5;
+  const int lx0 = 14;
+  const int ly0 = 36;
+  for (int pass = 0; pass < 2; ++pass) {
+    for (int i = 0; i < 7; ++i) {
+      int ox = lx0 + i * adv;
+      for (int ry = 0; ry < 7; ++ry) {
+        uint8_t row = logo_glyphs[i][ry];
+        for (int rx = 0; rx < 5; ++rx) {
+          if (!(row & (1 << (4 - rx)))) continue;
+          int x0 = ox + rx * px_s;
+          int y0 = ly0 + ry * px_s;
+          if (pass == 0) {
+            fb_rect(fb, x0 - 2, y0 - 2, px_s + 5, px_s + 6, ARGB_BLACK);
+          } else {
+            uint8_t fill = ry == 0 ? ARGB_CREAM : (ry == 6 ? ARGB_BROWN : ARGB_PEACH);
+            fb_rect(fb, x0, y0, px_s, px_s, fill);
+          }
+        }
+      }
+    }
+  }
+
+  // Sparkling water wave strip
+  for (int c = 0; c < 12; ++c) {
+    fb_blit(fb, c * TILE, 86, (c & 1) ? &SPR_WATER_1 : &SPR_WATER_0);
+  }
+  fb_hline(fb, 0, 86, SCREEN_W, ARGB_WHITE);
+  fb_hline(fb, 0, 104, SCREEN_W, ARGB_BLACK);
+
+  // Mini Lolo brick-floor stage diorama
+  for (int r = 0; r < 3; ++r) {
+    for (int c = 0; c < 12; ++c) {
+      fb_blit(fb, c * TILE - 8, 105 + r * TILE, &SPR_FLOOR);
+    }
+  }
+  fb_hline(fb, 0, 159, SCREEN_W, ARGB_PEACH);
+
+  // Showcase hero, bush, heart, chest, and green Snakey
+  fb_blit(fb, 8, 122, &SPR_BUSH);
+  fb_blit(fb, 36, 122, &SPR_HEART);
+  fb_blit(fb, 91, 120, &SPR_HERO_S);
+  fb_blit(fb, 146, 122, &SPR_CHEST_CLOSED);
+  fb_blit(fb, 170, 122, &SPR_SNAKEY_L);
+
+  graphics_release_frame_buffer(ctx, fb);
 }
 
 void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
-  fill(ctx, 0, 0, SCREEN_W, SCREEN_H, ink);
-  for (int row = 0; row < SIDE; ++row) {
-    for (int col = 0; col < SIDE; ++col) {
-      int x = FIELD_X + col * TILE, y = FIELD_Y + row * TILE;
-      char t = g->map[row][col];
-      tile_base(ctx, x, y, t, (unsigned)(row * 7 + col * 3));
-      if (t == '^' || t == 'v' || t == '<' || t == '>') draw_gate(ctx, x, y, t);
-      else if (t == 'o') draw_star(ctx, x, y, false);
-      else if (t == '*') draw_star(ctx, x, y, true);
-      else if (t == 'V') draw_beacon(ctx, x, y, game_ready(g));
-      else if (t == 'E') draw_exit(ctx, x, y, g->lit);
-      else if (t == 'P') draw_relay(ctx, x, y, game_ready(g));
-      else if (t == '=') fill(ctx, x+2, y+15, (g->bridge[row][col]*14+199)/200, 2, cream);
-      // Fine tile seams preserve the map's grid without obscuring its art.
-      line(ctx, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, C(0x122B3A));
-      line(ctx, x + TILE - 1, y, x + TILE - 1, y + TILE - 1, C(0x122B3A));
+  GBitmap *fb = graphics_capture_frame_buffer(ctx);
+  if (fb) {
+    fb_rect(fb, 0, 0, SCREEN_W, SCREEN_H, ARGB_BLACK);
+
+    uint32_t anim_slow = g->tick >> 3;
+    uint32_t anim_step = (g->tick >> 2) & 1;
+
+    // Terrain & tile-level objects
+    for (int row = 0; row < SIDE; ++row) {
+      for (int col = 0; col < SIDE; ++col) {
+        int x = FIELD_X + col * TILE;
+        int y = FIELD_Y + row * TILE;
+        char t = g->map[row][col];
+        bool border = (row == 0 || row == SIDE - 1 || col == 0 || col == SIDE - 1);
+
+        if (t == '#') {
+          if (border) {
+            bool side_col = (col == 0 || col == SIDE - 1) && row > 0 && row < SIDE - 1;
+            fb_blit(fb, x, y, side_col ? &SPR_WALL_OUTER_SIDE : &SPR_WALL_OUTER);
+          } else {
+            fb_blit(fb, x, y, &SPR_WALL_INNER);
+          }
+          continue;
+        }
+
+        if (t == 'E') {
+          fb_blit(fb, x, y, row == 0 ? &SPR_WALL_TOP_LEDGE : &SPR_FLOOR);
+          fb_blit(fb, x, y, g->lit ? &SPR_EXIT_OPEN : &SPR_EXIT_CLOSED);
+          continue;
+        }
+
+        if (t == '~') {
+          fb_blit(fb, x, y, ((anim_slow + (uint32_t)(row + col)) & 1) ? &SPR_WATER_1 : &SPR_WATER_0);
+        } else if (t == 'u') {
+          fb_blit(fb, x, y, &SPR_CURRENT_N);
+        } else if (t == 'r') {
+          fb_blit(fb, x, y, &SPR_CURRENT_E);
+        } else if (t == 'd') {
+          fb_blit(fb, x, y, &SPR_CURRENT_S);
+        } else if (t == 'l') {
+          fb_blit(fb, x, y, &SPR_CURRENT_W);
+        } else if (t == '!') {
+          fb_blit(fb, x, y, ((anim_slow + (uint32_t)(row + col)) & 1) ? &SPR_LAVA_1 : &SPR_LAVA_0);
+        } else if (t == ':') {
+          fb_blit(fb, x, y, &SPR_SAND);
+        } else if (t == '+') {
+          fb_blit(fb, x, y, &SPR_GRASS);
+        } else if (t == 'c') {
+          fb_blit(fb, x, y, &SPR_BRIDGE_CRACK1);
+        } else if (t == 'k') {
+          fb_blit(fb, x, y, &SPR_BRIDGE_CRACK2);
+        } else if (t == '=') {
+          bool horiz = is_land(g, row, col - 1) || is_land(g, row, col + 1);
+          fb_blit(fb, x, y, horiz ? &SPR_BRIDGE_H : &SPR_BRIDGE_V);
+          uint8_t left = g->bridge[row][col];
+          int bw = (left * 14 + 199) / 200;
+          fb_rect(fb, x + 2, y + 15, bw, 2, left < 60 ? ARGB_ORANGE : ARGB_GOLD);
+        } else {
+          fb_blit(fb, x, y, &SPR_FLOOR);
+        }
+
+        if (!is_water_tile(t) && t != '!') {
+          bool sh_left = is_wall(g, row, col - 1);
+          bool sh_top = is_wall(g, row - 1, col);
+          if (sh_left || sh_top) fb_wall_shadow(fb, x, y, sh_left, sh_top);
+        }
+
+        switch (t) {
+          case 'R': fb_blit(fb, x, y, &SPR_BOULDER); break;
+          case 'T': fb_blit(fb, x, y, &SPR_BUSH); break;
+          case 'o': fb_blit(fb, x, y, &SPR_HEART); break;
+          case '*': fb_blit(fb, x, y, &SPR_HEART_CHARGED); break;
+          case 'V':
+            fb_blit(fb, x, y, (game_ready(g) || g->lit) ? &SPR_CHEST_OPEN : &SPR_CHEST_CLOSED);
+            break;
+          case 'P':
+            fb_blit(fb, x, y, game_ready(g) ? &SPR_RELAY_ON : &SPR_RELAY_OFF);
+            break;
+          case '^': fb_blit(fb, x, y, &SPR_GATE_N); break;
+          case '>': fb_blit(fb, x, y, &SPR_GATE_E); break;
+          case 'v': fb_blit(fb, x, y, &SPR_GATE_S); break;
+          case '<': fb_blit(fb, x, y, &SPR_GATE_W); break;
+          default: break;
+        }
+      }
     }
-  }
-  for (unsigned i = 0; i < g->nblocks; ++i) {
-    int x = FIELD_X + g->blocks[i].x * 9, y = FIELD_Y + g->blocks[i].y * 9;
-    int col = g->blocks[i].x / 2, row = g->blocks[i].y / 2;
-    bool on_relay = !((g->blocks[i].x | g->blocks[i].y) & 1) && g->map[row][col] == 'P';
-    draw_block(ctx, x, y, on_relay);
-  }
-  for (unsigned i = 0; i < g->nmobs; ++i) {
-    const Mob *m = &g->mobs[i];
-    int x = FIELD_X + m->pos.x * 9, y = FIELD_Y + m->pos.y * 9;
-    draw_mob(ctx, m, x, y, g->stars == g->total);
-  }
-  for (unsigned i = 0; i < MAX_BOLTS; ++i) {
-    const Bolt *b = &g->bolts[i];
-    if (b->live) {
+
+    // Emerald push-blocks
+    for (unsigned i = 0; i < g->nblocks; ++i) {
+      int x = FIELD_X + g->blocks[i].x * 9;
+      int y = FIELD_Y + g->blocks[i].y * 9;
+      int col = g->blocks[i].x / 2;
+      int row = g->blocks[i].y / 2;
+      bool on_relay = !((g->blocks[i].x | g->blocks[i].y) & 1) && g->map[row][col] == 'P';
+      fb_blit(fb, x, y, on_relay ? &SPR_BLOCK_LIT : &SPR_BLOCK);
+    }
+
+    // Enemies and eggs
+    bool awake = g->stars == g->total;
+    for (unsigned i = 0; i < g->nmobs; ++i) {
+      const Mob *m = &g->mobs[i];
+      if (m->form == GONE) continue;
+      int x = FIELD_X + m->pos.x * 9;
+      int y = FIELD_Y + m->pos.y * 9;
+      if (m->form == ASLEEP) {
+        fb_blit(fb, x, y, &SPR_LEEPER_SLEEP);
+      } else if (m->form == SHELL) {
+        bool cracking = m->timer < 2 * HZ;
+        fb_blit(fb, x, y, cracking ? &SPR_EGG_CRACK : &SPR_EGG);
+        int tw = (m->timer * 14 + 8 * HZ - 1) / (8 * HZ);
+        fb_rect(fb, x + 2, y + 16, tw, 2, cracking ? ARGB_MAGENTA : ARGB_GOLD);
+      } else {
+        const Sprite *sp = &SPR_CRAWLER_0;
+        switch (m->kind) {
+          case 'S': sp = sentry_sprite(m->dir); break;
+          case 'C': sp = anim_step ? &SPR_CRAWLER_1 : &SPR_CRAWLER_0; break;
+          case 'H': sp = anim_step ? &SPR_HPATROL_1 : &SPR_HPATROL_0; break;
+          case 'D': sp = anim_step ? &SPR_VPATROL_1 : &SPR_VPATROL_0; break;
+          case 'M': sp = awake ? &SPR_HUNTER_AWAKE : &SPR_HUNTER_SLEEP; break;
+          case 'K': sp = m->dir == WEST ? &SPR_SNAKEY_L : &SPR_SNAKEY_R; break;
+          case 'G': sp = m->timer ? &SPR_MEDUSA_1 : &SPR_MEDUSA_0; break;
+          case 'W': case 'Z': sp = anim_step ? &SPR_DONMEDUSA_1 : &SPR_DONMEDUSA_0; break;
+          case 'L': sp = anim_step ? &SPR_LEEPER_1 : &SPR_LEEPER_0; break;
+          case 'Y': sp = anim_step ? &SPR_ROCKY_1 : &SPR_ROCKY_0; break;
+          default: break;
+        }
+        fb_blit(fb, x, y, sp);
+        if ((m->kind == 'S' || m->kind == 'G') && m->timer) {
+          int max_t = m->kind == 'G' ? 6 : HZ;
+          int cw = 1 + (m->timer * 14) / max_t;
+          fb_rect(fb, x + 2, y, cw, 2, m->kind == 'G' ? ARGB_CYAN : ARGB_ORANGE);
+        }
+      }
+    }
+
+    // Magic bolts, fireballs & flying Medusa swords
+    for (unsigned i = 0; i < MAX_BOLTS; ++i) {
+      const Bolt *b = &g->bolts[i];
+      if (!b->live) continue;
       int x = FIELD_X + b->pos.x * 9;
       int y = FIELD_Y + b->pos.y * 9;
-      draw_bolt(ctx, b, x, y);
+      if (b->sword) fb_blit(fb, x, y, sword_sprite(b->dir));
+      else fb_blit(fb, x, y, b->hostile ? &SPR_BOLT_HOSTILE : &SPR_BOLT_HERO);
     }
-  }
-  art_hero(ctx, FIELD_X + g->hero.x * 9, FIELD_Y + g->hero.y * 9, g->facing);
 
-  fill(ctx, 0, HUD_Y, SCREEN_W, SCREEN_H - HUD_Y, C(0x0D2231));
-  fill(ctx, 0, HUD_Y, SCREEN_W, 1, C(0x397183));
+    // Hero (with directional walk step frame)
+    bool stepping = g->walking && ((g->tick >> 1) & 1);
+    fb_blit(fb, FIELD_X + g->hero.x * 9, FIELD_Y + g->hero.y * 9,
+            hero_sprite(g->facing, stepping));
+
+    // Bottom HUD chrome + pixel icons
+    fb_rect(fb, 0, HUD_Y, SCREEN_W, SCREEN_H - HUD_Y, ARGB_BLACK);
+    fb_hline(fb, 0, HUD_Y, SCREEN_W, ARGB_PEACH);
+    fb_blit(fb, 26, 208, &SPR_ICON_HERO);
+    fb_blit(fb, 54, 208, &SPR_ICON_HEART);
+    fb_blit(fb, 96, 208, &SPR_ICON_SHOT);
+
+    if (g->tools && !g->lit && !game_ready(g)) {
+      const Sprite *ti = g->selected == BRIDGE ? &SPR_ICON_BRIDGE :
+                         g->selected == HAMMER ? &SPR_ICON_HAMMER : &SPR_ICON_TURN;
+      fb_blit(fb, 138, 208, ti);
+    }
+
+    graphics_release_frame_buffer(ctx, fb);
+  }
+
+  // Crisp system HUD text & PW frame drawn after releasing FB
   char text[16];
-  snprintf(text, sizeof text, "%02d", room_index+1);
-  hud_text(ctx, text, 3, 204, 20, gold, GTextAlignmentLeft);
-  fill(ctx, 25, 209, 4, 4, coral);
-  fill(ctx, 31, 209, 4, 4, coral);
-  fill(ctx, 26, 211, 8, 4, coral);
-  fill(ctx, 29, 215, 2, 2, coral);
+  snprintf(text, sizeof text, "%02d", room_index + 1);
+  hud_text(ctx, text, 3, 205, 22, ARGB_GOLD, GTextAlignmentLeft);
+
   snprintf(text, sizeof text, "%d", lives);
-  hud_text(ctx, text, 37, 204, 15, cream, GTextAlignmentLeft);
-  draw_star(ctx, 48, 205, false);
+  hud_text(ctx, text, 40, 205, 14, ARGB_WHITE, GTextAlignmentLeft);
+
   snprintf(text, sizeof text, "%u/%u", (unsigned)g->stars, (unsigned)g->total);
-  hud_text(ctx, text, 66, 204, 34, cream, GTextAlignmentLeft);
-  fill(ctx, 100, 212, 10, 2, water_hi);
-  fill(ctx, 104, 208, 2, 10, cream);
+  hud_text(ctx, text, 68, 205, 28, ARGB_WHITE, GTextAlignmentLeft);
+
   snprintf(text, sizeof text, "%u", (unsigned)g->shots);
-  hud_text(ctx, text, 114, 204, 18, cream, GTextAlignmentLeft);
-  static const char *const tools[TOOLS] = {"BRIDGE", "HAMMER", "TURN"};
-  const char *goal = g->lit ? "EXIT" : game_ready(g) ? "BEACON" :
-                     g->tools ? tools[g->selected] : g->powered < g->relays ? "RELAY" : "STARS";
-  fill(ctx, 136, 204, 62, 20, C(0x005555));
-  hud_text(ctx, goal, 136, 204, 62, C(0x55ffff), GTextAlignmentCenter);
+  hud_text(ctx, text, 110, 205, 20, ARGB_WHITE, GTextAlignmentLeft);
+
+  draw_box_outline(ctx, 134, 203, 63, 22, ARGB_WHITE, ARGB_MAGENTA);
+
+  if (g->lit) {
+    hud_text(ctx, "EXIT", 136, 205, 59, ARGB_GREEN, GTextAlignmentCenter);
+  } else if (game_ready(g)) {
+    hud_text(ctx, "CHEST", 136, 205, 59, ARGB_GOLD, GTextAlignmentCenter);
+  } else if (g->tools) {
+    static const char *const short_names[TOOLS] = {"BRDG", "HMR", "ARW"};
+    hud_text(ctx, short_names[g->selected], 151, 205, 43, ARGB_WHITE, GTextAlignmentCenter);
+  } else if (g->powered < g->relays) {
+    hud_text(ctx, "RELAY", 136, 205, 59, ARGB_CYAN, GTextAlignmentCenter);
+  } else {
+    hud_text(ctx, "HEART", 136, 205, 59, ARGB_PINK, GTextAlignmentCenter);
+  }
 }

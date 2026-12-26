@@ -17,6 +17,22 @@ static bool inside(Pos p) {
   return p.x >= 0 && p.y >= 0 && p.x <= SIDE * 2 - 2 && p.y <= SIDE * 2 - 2;
 }
 
+static bool is_water(char c) {
+  return c == '~' || c == 'u' || c == 'r' || c == 'd' || c == 'l';
+}
+
+static bool current_dir(char c, Dir *out) {
+  if (c == 'u') { *out = NORTH; return true; }
+  if (c == 'r') { *out = EAST;  return true; }
+  if (c == 'd') { *out = SOUTH; return true; }
+  if (c == 'l') { *out = WEST;  return true; }
+  return false;
+}
+
+static bool medusa_kind(char k) {
+  return k == 'G' || k == 'W' || k == 'Z';
+}
+
 // Visit each distinct underlying square once, including partial overlaps.
 #define TILES(p) for (int y = (p).y / 2; y <= ((p).y + 1) / 2; ++y) \
                    for (int x = (p).x / 2; x <= ((p).x + 1) / 2; ++x)
@@ -26,9 +42,18 @@ static bool touches(const Game *g, Pos p, char terrain) {
   return false;
 }
 
+static bool touches_water(const Game *g, Pos p) {
+  TILES(p) if (is_water(g->map[y][x])) return true;
+  return false;
+}
+
 static bool all_water(const Game *g, Pos p) {
-  TILES(p) if (g->map[y][x] != '~') return false;
+  TILES(p) if (!is_water(g->map[y][x])) return false;
   return true;
+}
+
+static bool tile_in_pos(Pos p, int tx, int ty) {
+  return tx >= p.x / 2 && tx <= (p.x + 1) / 2 && ty >= p.y / 2 && ty <= (p.y + 1) / 2;
 }
 
 bool game_load(Game *g, const Room *room) {
@@ -49,12 +74,12 @@ bool game_load(Game *g, const Room *room) {
         if (g->nblocks == MAX_BLOCKS) return false;
         g->blocks[g->nblocks++] = p;
         c = '.';
-      } else if (strchr("SCHDM", c)) {
+      } else if (strchr("SCHDMKGWZLY", c)) {
         if (g->nmobs == MAX_MOBS) return false;
         g->mobs[g->nmobs++] = (Mob){.pos=p, .home=p, .kind=c,
-          .dir=c == 'D' ? SOUTH : EAST, .cooldown=HZ};
+          .dir=(c == 'D' || c == 'Z') ? SOUTH : EAST, .cooldown=HZ};
         c = '.';
-      } else if (!strchr(".#RT~!:+^>v<o*VEP", c)) return false;
+      } else if (!strchr(".#RT~!urdlck:+^>v<o*VEP", c)) return false;
       if (c == 'o' || c == '*') ++g->total;
       if (c == 'V') ++beacons;
       if (c == 'E') ++exits;
@@ -85,7 +110,7 @@ static void collect(Game *g) {
       g->tools |= 1 << i;
     }
   }
-  // Step rejects entry into an unpowered beacon before any movement.
+  // Step rejects entry into an unpowered chest before any movement.
   TILES(g->hero) if (g->map[y][x] == 'V') {
     g->map[y][x] = '.';
     g->lit = true;
@@ -114,14 +139,14 @@ static bool push(Game *g, Pos *object, bool shell) {
   Dir d = g->facing;
   Pos to = offset(*object, d, 1);
   if (!inside(to)) return false;
-  // Launch a shell all the way off the bank, so the next step boards it.
-  if (shell && touches(g, to, '~')) {
+  // Launch an egg all the way off the bank, so the next step boards it.
+  if (shell && touches_water(g, to)) {
     to = offset(*object, d, 2);
     if (!inside(to) || !all_water(g, to) || occupied(g, to, object)) return false;
   } else {
     TILES(to) {
       char c = g->map[y][x];
-      if (!strchr(".P:+^>v<", c) || against(c, x, y, *object, d)) return false;
+      if (!strchr(".P:+ck^>v<", c) || against(c, x, y, *object, d)) return false;
     }
     if (occupied(g, to, object)) return false;
   }
@@ -134,9 +159,9 @@ static bool push(Game *g, Pos *object, bool shell) {
 }
 
 static bool water_supported(const Game *g, Pos p) {
-  // At the bank the player can be half on land and half on a shell.
+  // At the bank the player can be half on land and half on an egg.
   for (int y = p.y; y <= p.y+1; ++y) for (int x = p.x; x <= p.x+1; ++x) {
-    if (g->map[y/2][x/2] != '~') continue;
+    if (!is_water(g->map[y/2][x/2])) continue;
     bool afloat = false;
     for (int k = 0; k < g->nmobs; ++k) {
       const Mob *m = &g->mobs[k];
@@ -149,6 +174,14 @@ static bool water_supported(const Game *g, Pos p) {
     if (!afloat) return false;
   }
   return true;
+}
+
+static void wear_cracked(Game *g, Pos from, Pos to) {
+  TILES(from) {
+    if (tile_in_pos(to, x, y)) continue;
+    if (g->map[y][x] == 'c') g->map[y][x] = 'k';
+    else if (g->map[y][x] == 'k') g->map[y][x] = '~';
+  }
 }
 
 static void step(Game *g) {
@@ -168,7 +201,10 @@ static void step(Game *g) {
   for (int i = 0; i < g->nmobs; ++i) {
     Mob *m = &g->mobs[i];
     if (m->form == GONE || !overlaps(to, m->pos)) continue;
+    if (m->form == ASLEEP) return;
     if (m->form == AWAKE) {
+      if (m->kind == 'K' || m->kind == 'Y') return;
+      if (m->kind == 'L') { m->form = ASLEEP; return; }
       if (m->kind == 'M' && g->stars < g->total) return;
       danger = true;
     } else if (all_water(g, m->pos)) {
@@ -185,6 +221,7 @@ static void step(Game *g) {
   } else if (!water_supported(g, to)) return;
   if (obstacle && !push(g, obstacle, shell)) return;
   g->hero = to;
+  wear_cracked(g, from, to);
   g->cooldown = touches(g, from, ':') ? 6 : 3;
   if (danger) g->outcome = LOST;
   else collect(g);
@@ -212,7 +249,7 @@ bool game_use(Game *g) {
   Pos p = offset(g->hero, g->facing, 2);
   if (!inside(p) || occupied(g, p, NULL)) return false;
   char *c = &g->map[p.y/2][p.x/2];
-  if (g->selected == BRIDGE && (*c == '~' || *c == '!')) {
+  if (g->selected == BRIDGE && (is_water(*c) || *c == '!')) {
     g->bridge_base = *c;
     *c = '=';
     g->bridge[p.y/2][p.x/2] = 10*HZ;
@@ -226,16 +263,17 @@ bool game_use(Game *g) {
   return true;
 }
 
-static bool launch(Game *g, Pos p, Dir d, bool hostile) {
+static bool launch_bolt(Game *g, Pos p, Dir d, bool hostile, bool sword) {
   for (int i = 0; i < MAX_BOLTS; ++i) if (!g->bolts[i].live) {
-    g->bolts[i] = (Bolt){p, d, hostile, true};
+    g->bolts[i] = (Bolt){p, d, hostile, true, sword};
     return true;
   }
   return false;
 }
 
 bool game_fire(Game *g) {
-  if (!g->shots || g->outcome != ACTIVE || !launch(g, g->hero, g->facing, false)) return false;
+  if (!g->shots || g->outcome != ACTIVE || !launch_bolt(g, g->hero, g->facing, false, false))
+    return false;
   --g->shots;
   return true;
 }
@@ -243,20 +281,38 @@ bool game_fire(Game *g) {
 static bool cover(const Game *g, Pos p) {
   TILES(p) if (strchr("#R", g->map[y][x])) return true;
   for (int i = 0; i < g->nblocks; ++i) if (overlaps(p, g->blocks[i])) return true;
+  for (int i = 0; i < g->nmobs; ++i) {
+    const Mob *m = &g->mobs[i];
+    if (m->form == GONE) continue;
+    if (m->form == SHELL || m->form == ASLEEP || m->kind == 'K') {
+      if (overlaps(p, m->pos)) return true;
+    }
+  }
   return false;
+}
+
+static bool clear_ray(const Game *g, Pos from, Pos to, Dir d) {
+  for (Pos p = offset(from, d, 1); !same(p, to); p = offset(p, d, 1)) {
+    if (!inside(p) || cover(g, p)) return false;
+  }
+  return true;
 }
 
 static void fly(Game *g, Bolt *b) {
   Pos p = offset(b->pos, b->dir, 1);
   b->live = false;
-  if (!inside(p) || cover(g, p)) return;
+  if (!inside(p)) return;
+  TILES(p) if (strchr("#R", g->map[y][x])) return;
+  for (int i = 0; i < g->nblocks; ++i) if (overlaps(p, g->blocks[i])) return;
   for (int i = 0; i < g->nmobs; ++i) {
     Mob *m = &g->mobs[i];
     if (m->form == GONE || !overlaps(m->pos, p)) continue;
     if (b->hostile) {
-      if (m->form == SHELL) return;
+      if (m->form == SHELL || m->form == ASLEEP || m->kind == 'K') return;
       continue;
     }
+    // Medusa and sleeping Leepers absorb friendly shots without turning into eggs.
+    if (medusa_kind(m->kind) || m->form == ASLEEP) return;
     // A passenger shoots over its own raft, not into it.
     if (m->form == SHELL && overlaps(g->hero, m->pos) && all_water(g, m->pos)) continue;
     if (m->form == SHELL) { m->form = GONE; m->timer = 4 * HZ; }
@@ -271,39 +327,78 @@ static void fly(Game *g, Bolt *b) {
   b->live = true;
 }
 
-static bool try_move(Game *g, Mob *m, Dir d) {
-  Pos p = offset(m->pos, d, 1);
-  if (!inside(p) || occupied(g, p, &m->pos)) return false;
+static bool can_step_mob(const Game *g, Pos from, Pos p, Dir d) {
+  if (!inside(p)) return false;
   TILES(p) {
     char c = g->map[y][x];
-    if (!strchr(".Po*:^>v<", c) || against(c, x, y, m->pos, d)) return false;
+    if (!strchr(".Po*:ck^>v<", c) || against(c, x, y, from, d)) return false;
   }
-  m->dir = d;
-  m->pos = p;
-  if (overlaps(p, g->hero)) g->outcome = LOST;
   return true;
 }
 
-static void sentry(Game *g, Mob *m, int x, int y) {
+static bool try_move(Game *g, Mob *m, Dir d) {
+  Pos p = offset(m->pos, d, 1);
+  if (!can_step_mob(g, m->pos, p, d) || occupied(g, p, &m->pos)) return false;
+  m->dir = d;
+  m->pos = p;
+  if (overlaps(p, g->hero)) {
+    if (m->kind == 'L') m->form = ASLEEP;
+    else g->outcome = LOST;
+  }
+  return true;
+}
+
+static void shooter(Game *g, Mob *m, int x, int y, bool sword, uint16_t charge) {
   // Build a visible charge only while a clear line of sight is maintained.
   if (x && y) { m->timer = 0; return; }
   Dir d = x ? (x < 0 ? WEST : EAST) : (y < 0 ? NORTH : SOUTH);
   if (m->dir != d) m->timer = 0;
   m->dir = d;
-  for (Pos p = m->pos; !same(p, g->hero); p = offset(p, d, 1)) {
-    if (cover(g, p)) { m->timer = 0; return; }
-  }
-  if (++m->timer >= HZ) {
-    launch(g, m->pos, d, true);
+  if (!clear_ray(g, m->pos, g->hero, d)) { m->timer = 0; return; }
+  if (++m->timer >= charge) {
+    launch_bolt(g, m->pos, d, true, sword);
     m->timer = 0;
-    m->cooldown = 16;
+    m->cooldown = sword ? 14 : 16;
   }
 }
 
+static void rocky_step(Game *g, Mob *m, int x, int y) {
+  if (!(x && y)) {
+    Dir d = x ? (x < 0 ? WEST : EAST) : (y < 0 ? NORTH : SOUTH);
+    if (clear_ray(g, m->pos, g->hero, d)) {
+      Pos p = offset(m->pos, d, 1);
+      m->dir = d;
+      if (can_step_mob(g, m->pos, p, d) && !occupied(g, p, &m->pos)) {
+        if (overlaps(p, g->hero)) {
+          // Non-lethal push/pin along the charge direction.
+          Pos hp = offset(g->hero, d, 1);
+          if (can_step_mob(g, g->hero, hp, d) && !occupied(g, hp, &m->pos) &&
+              !overlaps(hp, p)) {
+            wear_cracked(g, g->hero, hp);
+            g->hero = hp;
+            m->pos = p;
+            collect(g);
+          }
+        } else {
+          m->pos = p;
+        }
+      }
+      m->cooldown = 4;
+      return;
+    }
+  }
+  if (!try_move(g, m, m->dir)) {
+    m->dir = (Dir)((m->dir + 2) % 4);
+    try_move(g, m, m->dir);
+  }
+  m->cooldown = 16;
+}
+
 static void animate_mob(Game *g, Mob *m) {
+  if (m->form == ASLEEP) return;
   if (m->form != AWAKE) {
     if (--m->timer) return;
-    if (m->form == GONE || touches(g, m->pos, '~')) {
+    if (m->form == GONE || touches_water(g, m->pos)) {
       m->form = GONE;
       if (occupied(g, m->home, &m->pos) || overlaps(g->hero, m->home)) {
         m->timer = HZ;
@@ -315,19 +410,62 @@ static void animate_mob(Game *g, Mob *m) {
     m->cooldown = HZ;
     return;
   }
+  int x = g->hero.x - m->pos.x, y = g->hero.y - m->pos.y;
+  if (m->kind == 'K') {
+    if (x) m->dir = x < 0 ? WEST : EAST;
+    return;
+  }
   if (m->cooldown && --m->cooldown) return;
   if (m->kind == 'M' && g->stars < g->total) return;
-  int x = g->hero.x - m->pos.x, y = g->hero.y - m->pos.y;
   if (m->kind == 'S') {
-    sentry(g, m, x, y);
+    shooter(g, m, x, y, false, HZ);
+  } else if (m->kind == 'G') {
+    shooter(g, m, x, y, true, 6);
+  } else if (m->kind == 'W' || m->kind == 'Z') {
+    if (!(x && y)) {
+      Dir d = x ? (x < 0 ? WEST : EAST) : (y < 0 ? NORTH : SOUTH);
+      if (clear_ray(g, m->pos, g->hero, d)) {
+        m->dir = d;
+        launch_bolt(g, m->pos, d, true, true);
+        m->cooldown = 14;
+        return;
+      }
+    }
+    if (!try_move(g, m, m->dir)) try_move(g, m, (Dir)((m->dir + 2) % 4));
+    m->cooldown = 10;
+  } else if (m->kind == 'Y') {
+    rocky_step(g, m, x, y);
   } else if (m->kind == 'H' || m->kind == 'D') {
     if (!try_move(g, m, m->dir)) try_move(g, m, (Dir)((m->dir + 2) % 4));
     m->cooldown = 10;
   } else {
+    // Chasers: C (Alma) and L (Leeper).
     Dir h = x < 0 ? WEST : EAST, v = y < 0 ? NORTH : SOUTH;
     bool horizontal = x*x >= y*y;
     if (!try_move(g, m, horizontal ? h : v) && x && y) try_move(g, m, horizontal ? v : h);
-    m->cooldown = 14;
+    m->cooldown = (m->kind == 'L') ? 12 : 14;
+  }
+}
+
+static void drift_eggs(Game *g) {
+  if (g->tick % 10 != 0) return;
+  for (int i = 0; i < g->nmobs; ++i) {
+    Mob *m = &g->mobs[i];
+    if (m->form != SHELL || !all_water(g, m->pos)) continue;
+    // Give the player a brief window to hop aboard right after launching an egg.
+    bool rider = same(g->hero, m->pos);
+    if (!rider && m->timer > 8 * HZ - 20) continue;
+    Dir d = EAST;
+    bool found = false;
+    TILES(m->pos) if (current_dir(g->map[y][x], &d)) { found = true; break; }
+    if (!found) continue;
+    Pos next = offset(m->pos, d, 1);
+    if (!inside(next) || !all_water(g, next) || occupied(g, next, &m->pos)) continue;
+    m->pos = next;
+    if (rider) {
+      g->hero = next;
+      collect(g);
+    }
   }
 }
 
@@ -340,6 +478,7 @@ void game_tick(Game *g) {
     step(g);
     if (g->outcome != ACTIVE) return;
   }
+  drift_eggs(g);
   for (int i = 0; i < MAX_BOLTS; ++i) if (g->bolts[i].live) fly(g, &g->bolts[i]);
   for (int i = 0; i < g->nmobs; ++i) animate_mob(g, &g->mobs[i]);
   if (g->bridge_base) {

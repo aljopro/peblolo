@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "name": "peblolo_hud",
+  "canvas": [12, 12],
+  "palette": {
+    ".": null,
+    "k": "#000000",
+    "w": "#FFFFFF",
+    "g": "#AAAAAA",
+    "r": "#AA0000",
+    "R": "#FF0000",
+    "b": "#AA5500",
+    "t": "#FFAA55",
+    "c": "#FFFFAA",
+    "y": "#FFFF00",
+    "f": "#005500",
+    "e": "#00AA00",
+    "E": "#55FF55",
+    "B": "#0000AA",
+    "U": "#0055FF",
+    "l": "#55AAFF",
+    "M": "#FF0055",
+    "i": "#FF55AA"
+  },
+  "frames": [
+    {
+      "name": "icon_hero",
+      "rows": [
+        "...kkkkkk...",
+        "..klUUUUUk..",
+        ".klUUUUUUUk.",
+        ".kUwwUUwwUk.",
+        "kUUwkUUwkUUk",
+        "kUUwkUUwkUUk",
+        "kUUwwUUwwUUk",
+        "kUUUUUUUUUUk",
+        ".kUBBBBBBUk.",
+        ".kwkBBBBkwk.",
+        "..kkkkkkkk..",
+        "............"
+      ]
+    },
+    {
+      "name": "icon_heart",
+      "rows": [
+        ".kkkkkkkkkk.",
+        "kwwwwwwwwwwk",
+        "kwMMMMMMMMwk",
+        "kwMwwMMwwMwk",
+        "kwMwMMMMwMwk",
+        "kwMwMiMMwMwk",
+        "kwMwwMMwwMwk",
+        "kwMwwwwwwMwk",
+        "kwMMMMMMMMwk",
+        "kwwwwwwwwwwk",
+        ".kkkkkkkkkk.",
+        "............"
+      ]
+    },
+    {
+      "name": "icon_shot",
+      "rows": [
+        "............",
+        "............",
+        "..kkkkkkkk..",
+        ".kwwwwwwwwk.",
+        "kwRRRRRRRRwk",
+        "kwRwwwwwwRwk",
+        "kwRwwwwwwRwk",
+        "kwRRRRRRRRwk",
+        ".kwwwwwwwwk.",
+        "..kkkkkkkk..",
+        "............",
+        "............"
+      ]
+    },
+    {
+      "name": "icon_bridge",
+      "rows": [
+        "kkkkkkkkkkkk",
+        "kEEEEEEEEEEk",
+        "kffffffffffk",
+        "kcckcckcckck",
+        "kttkttkttkck",
+        "kbbkbbkbbkbk",
+        "kcckcckcckck",
+        "kttkttkttkck",
+        "kbbkbbkbbkbk",
+        "kffffffffffk",
+        "kEEEEEEEEEEk",
+        "kkkkkkkkkkkk"
+      ]
+    },
+    {
+      "name": "icon_hammer",
+      "rows": [
+        "..kkkkkkkk..",
+        ".kccctttbbk.",
+        ".kctttttbbk.",
+        ".kbbbbbbbbk.",
+        "..kkkbbkkk..",
+        "....kbbk....",
+        "....kbbk....",
+        "....kbbk....",
+        "....kbbk....",
+        "....kbbk....",
+        "....kbbk....",
+        "....kkkk...."
+      ]
+    },
+    {
+      "name": "icon_turn",
+      "rows": [
+        ".kkkkkkkkkk.",
+        "kEEEEEEEEEEk",
+        "kEkkkkkkkkEk",
+        "kEkkkcckkkEk",
+        "kEkkkccckkEk",
+        "kEkcccccckEk",
+        "kEkctttttkEk",
+        "kEkkkbbkkkEk",
+        "kEkkkbbkkkEk",
+        "kEkkkkkkkkEk",
+        "kfffffffffEk",
+        ".kkkkkkkkkk."
+      ]
+    }
+  ]
+}

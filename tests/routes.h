@@ -14,5 +14,8 @@ static const char *const routes[] = {
   "RUUUUrFF............RRRRRRUU",
   "DrXARARRRRRUUULRDDDDDLRUUUUULLUUUR",
   "RURUULRDDRRRRUUUURLU",
-  "RULUUUrAF...RRRRRRUUUUR"
+  "RULUUUrAF...RRRRRRUUUUR",
+  "RFRRURRDRRUUUR",
+  "RF...RRR.........................................RRDUULUUR",
+  "DDRRRRRDDDRRRUUUUUUULUR"
 };

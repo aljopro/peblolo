@@ -269,8 +269,82 @@ static void campaign(void) {
   assert(p.screen == FINISHED);
 }
 
+static void expansion(void) {
+  // 1. Snakey (K) is harmless, turns into egg on 1 shot, and blocks Medusa (G) swords.
+  Game g = inlet("#.@*K...G.#");
+  stride(&g, EAST);
+  stride(&g, EAST); // stops against harmless Snakey
+  assert(g.outcome == ACTIVE && g.mobs[0].kind == 'K' && g.mobs[0].dir == WEST);
+  assert(game_fire(&g));
+  ticks(&g, 4);
+  assert(g.mobs[0].form == SHELL);
+  // Medusa fires swords only when unblocked; Snakey egg blocks her gaze!
+  ticks(&g, 40);
+  assert(g.outcome == ACTIVE);
+
+  // 2. Stationary Medusa (G) & Don Medusa (W) are immune to shots and fire swords.
+  g = inlet("#.@*...G..#");
+  stride(&g, EAST);
+  assert(game_fire(&g));
+  ticks(&g, 20);
+  assert(g.mobs[0].form == AWAKE); // immune to egging
+  bool saw_sword = false;
+  for (int i = 0; i < MAX_BOLTS; ++i) {
+    if (g.bolts[i].live && g.bolts[i].hostile && g.bolts[i].sword) saw_sword = true;
+  }
+  assert(saw_sword || g.outcome == LOST);
+  ticks(&g, 20);
+  assert(g.outcome == LOST);
+
+  // 3. Don Medusa (W) patrols and fires swords when unblocked.
+  g = inlet("#.@*...W..#");
+  stride(&g, EAST);
+  assert(game_fire(&g));
+  ticks(&g, 30);
+  assert(g.mobs[0].form == AWAKE);
+
+  // 4. Leeper (L) falls permanently ASLEEP on contact (non-lethal) and resists shots.
+  g = inlet("#.@*L.....#");
+  stride(&g, EAST);
+  stride(&g, EAST);
+  assert(g.outcome == ACTIVE && g.mobs[0].form == ASLEEP);
+  assert(game_fire(&g));
+  ticks(&g, 10);
+  assert(g.mobs[0].form == ASLEEP);
+  ticks(&g, 200);
+  assert(g.mobs[0].form == ASLEEP && g.outcome == ACTIVE);
+
+  // 5. Rocky (Y) charges when lined up and pushes hero non-lethally.
+  g = inlet("#..@..Y...#");
+  Pos start = g.hero;
+  ticks(&g, 60);
+  assert(g.outcome == ACTIVE && g.hero.x < start.x);
+
+  // 6. Water currents drift a floating egg and its riding hero automatically.
+  g = inlet("#.@*Krrr..#");
+  stride(&g, EAST);
+  assert(game_fire(&g));
+  ticks(&g, 3);
+  stride(&g, EAST);
+  stride(&g, EAST); // pushes egg onto r at (5,5)
+  stride(&g, EAST); // boards egg raft (current may already carry hero+egg east!)
+  int boarded_x = g.hero.x;
+  assert(boarded_x >= 10 && g.hero.x == g.mobs[0].pos.x);
+  ticks(&g, 50);
+  assert(g.outcome == ACTIVE && g.hero.x > boarded_x && g.hero.x == g.mobs[0].pos.x);
+
+  // 7. Cracked bridges (c -> k -> ~) survive two crossings and collapse into water.
+  g = inlet("#.@c......#");
+  stride(&g, EAST); // enter c
+  stride(&g, EAST); // leave c -> k
+  assert(g.map[5][3] == 'k' && g.outcome == ACTIVE);
+  stride(&g, WEST); // re-enter k
+  stride(&g, WEST); // leave k -> ~
+  assert(g.map[5][3] == '~' && g.outcome == ACTIVE);
+}
+
 int main(void) {
-  input(); terrain(); combat(); tools(); progress(); campaign();
+  input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
   puts("Input, terrain, combat, tools, lives, saves and all island routes passed.");
   return 0;
 }
