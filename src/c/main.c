@@ -1,5 +1,6 @@
 #include <pebble.h>
 #include "art.h"
+#include "music.h"
 #include "play.h"
 
 // Exact Pebble Time 2 (emery) 64-color RGB222 palette
@@ -207,6 +208,7 @@ static void configure(void *context) {
 }
 
 static void focus(bool active) {
+  music_focus(active);
   if (!active && play.screen == PLAYING) {
     play_back(&play);
     refresh();
@@ -225,7 +227,9 @@ int main(void) {
   window_stack_push(window, true);
   if (touch) touch_service_subscribe(touched, NULL);
   app_focus_service_subscribe(focus);
+  music_start();
   app_event_loop();
+  music_stop();
   app_focus_service_unsubscribe();
   if (touch) touch_service_unsubscribe();
   if (timer) app_timer_cancel(timer);

@@ -1,5 +1,6 @@
 #include "play.h"
 #include "routes.h"
+#include "tune.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -343,8 +344,17 @@ static void expansion(void) {
   assert(g.map[5][3] == '~' && g.outcome == ACTIVE);
 }
 
+static void theme(void) {
+  // Both voices must be the same length, or the loop drifts out of step.
+  int ticks = 0;
+  for (int i = 0; i < tune_melody_count; ++i) ticks += tune_melody[i].ticks;
+  assert(ticks == tune_bass_count * TUNE_BASS_STEPS);
+  // The watch takes at most 256 notes in one sequence.
+  assert(tune_melody_count <= 256 && tune_bass_count * TUNE_BASS_STEPS <= 256);
+}
+
 int main(void) {
-  input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
-  puts("Input, terrain, combat, tools, lives, saves and all island routes passed.");
+  theme(); input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
+  puts("Input, terrain, combat, tools, lives, saves, theme and all island routes passed.");
   return 0;
 }
