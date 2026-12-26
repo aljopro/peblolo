@@ -17,7 +17,7 @@ typedef struct {
 void play_begin(Play *p, uint32_t save);
 uint32_t play_checkpoint(const Play *p);
 void play_select(Play *p, bool pressed);
-void play_vertical(Play *p, bool up);
+void play_vertical(Play *p, bool up, bool twice);
 void play_back(Play *p);
 void play_down(Play *p, int x, int y);
 void play_drag(Play *p, int x, int y, bool released);

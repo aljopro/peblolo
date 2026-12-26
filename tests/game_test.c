@@ -69,6 +69,23 @@ static void input(void) {
   assert(p.game.facing == WEST);
 }
 
+static void buttons(void) {
+  Play p = {.screen = PLAYING};
+  p.game = inlet("#.@R......#");
+  p.game.tools = (1 << HAMMER) | (1 << BRIDGE);
+  p.game.selected = HAMMER;
+  play_vertical(&p, true, true);
+  assert(p.game.selected == BRIDGE && p.game.map[5][3] == 'R');
+  play_vertical(&p, true, true);
+  play_vertical(&p, true, false);
+  assert(p.game.map[5][3] == '.' && p.game.tools == (1 << BRIDGE));
+  game_face(&p.game, NORTH);
+  play_vertical(&p, false, true);
+  assert(p.game.facing == WEST);
+  play_vertical(&p, false, false);
+  assert(p.game.facing == NORTH && p.game.hero.x == 4 && p.game.hero.y == 10);
+}
+
 static void terrain(void) {
   Game g = inlet("#.@<......#");
   stride(&g, EAST);
@@ -194,7 +211,7 @@ static void progress(void) {
   play_select(&p, true);
   for (int i=2; i>=0; --i) {
     play_back(&p);
-    for (int j=0; j<3; ++j) play_vertical(&p, false);
+    for (int j=0; j<3; ++j) play_vertical(&p, false, false);
     play_select(&p, true);
     assert(p.lives == i && p.room == 0);
   }
@@ -344,6 +361,7 @@ static void expansion(void) {
 }
 
 int main(void) {
+  buttons();
   input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
   puts("Input, terrain, combat, tools, lives, saves and all island routes passed.");
   return 0;

@@ -84,14 +84,15 @@ void play_select(Play *p, bool pressed) {
   }
 }
 
-void play_vertical(Play *p, bool up) {
+void play_vertical(Play *p, bool up, bool twice) {
   if (p->screen == HARBOR) {
     int n = p->unlocked + 1;
     p->room = (p->room + (up ? n-1 : 1)) % n;
   } else if (p->screen == PAUSED) {
     p->choice = (Choice)((p->choice + (up ? CHOICES-1 : 1)) % CHOICES);
   } else if (p->screen == PLAYING) {
-    if (!up) cycle(p);
+    if (!up) game_face(&p->game, (Dir)((p->game.facing + (twice ? 3 : 1)) % 4));
+    else if (twice) cycle(p);
     else if (!game_use(&p->game)) tell(p, p->game.tools ? "Align and face target" : "No powers yet");
     else tell(p, "Power used");
   }

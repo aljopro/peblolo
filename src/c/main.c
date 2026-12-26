@@ -53,8 +53,8 @@ static void guide(GContext *ctx) {
   rect(ctx, PEACH, 28, 49, 144, 1);
   label(ctx, rooms[play.room].hint, SMALL, WHITE, 54, 72);
   rect(ctx, BROWN, 28, 128, 144, 1);
-  label(ctx, touch ? "Swipe: face  Select: walk\nTap: shoot  Up: power\nDown: cycle  Back: pause" :
-                     "Up / Down: turn\nHold Up: shoot\nHold Down: use power",
+  label(ctx, touch ? "Swipe: face  Tap: shoot\nUp: use  2x: cycle\nDown: right  2x: left" :
+                     "Select: walk  Hold Up: fire\nUp: use  2x: cycle\nDown: right  2x: left",
         SMALL, CYAN, 130, 48);
   button(ctx, "Resume", 30, 181, 140, 26);
 }
@@ -121,6 +121,8 @@ static void draw(Layer *layer, GContext *ctx) {
   }
 }
 
+static void configure(void *context);
+static bool gameplay_buttons;
 static void refresh(void);
 static void tick(void *unused) {
   (void)unused;
@@ -137,6 +139,10 @@ static void tick(void *unused) {
 }
 
 static void refresh(void) {
+  if (gameplay_buttons != (play.screen == PLAYING)) {
+    gameplay_buttons = play.screen == PLAYING;
+    window_set_click_config_provider(window, configure);
+  }
   uint32_t state = play_checkpoint(&play);
   if (saved != state && persist_write_int(SAVE_KEY, state) > 0) saved = state;
   if (play.screen == PLAYING) {
@@ -173,17 +179,13 @@ static void select_released(ClickRecognizerRef ref, void *ctx) {
 static void vertical(ClickRecognizerRef ref, void *ctx) {
   (void)ctx;
   bool up = click_recognizer_get_button_id(ref) == BUTTON_ID_UP;
-  if (!touch && play.screen == PLAYING) {
-    game_face(&play.game, (Dir)((play.game.facing + (up ? 3 : 1)) % 4));
-  } else play_vertical(&play, up);
+  play_vertical(&play, up, click_number_of_clicks_counted(ref) == 2);
   refresh();
 }
 
 static void long_press(ClickRecognizerRef ref, void *ctx) {
-  (void)ctx;
-  if (play.screen != PLAYING) return;
-  if (click_recognizer_get_button_id(ref) == BUTTON_ID_UP) play_shoot(&play);
-  else play_vertical(&play, true);
+  (void)ref; (void)ctx;
+  play_shoot(&play);
   refresh();
 }
 
@@ -200,9 +202,11 @@ static void configure(void *context) {
   window_single_click_subscribe(BUTTON_ID_BACK, back);
   window_single_click_subscribe(BUTTON_ID_UP, vertical);
   window_single_click_subscribe(BUTTON_ID_DOWN, vertical);
-  if (!touch) {
-    window_long_click_subscribe(BUTTON_ID_UP, 350, long_press, NULL);
-    window_long_click_subscribe(BUTTON_ID_DOWN, 350, long_press, NULL);
+  if (gameplay_buttons) {
+    // Let the SDK defer the single press so a double never spends a power.
+    window_multi_click_subscribe(BUTTON_ID_UP, 2, 2, 230, true, vertical);
+    window_multi_click_subscribe(BUTTON_ID_DOWN, 2, 2, 230, true, vertical);
+    if (!touch) window_long_click_subscribe(BUTTON_ID_UP, 350, long_press, NULL);
   }
 }
 
