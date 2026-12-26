@@ -1,0 +1,276 @@
+#include "play.h"
+#include "routes.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const Room field = {
+  .name = "Test inlet",
+  .rows = {
+    "###########", "#.......oE#", "#........V#", "#.........#", "#.........#",
+    "#.@.......#", "#.........#", "#.........#", "#.........#", "#.........#", "###########"
+  }
+};
+
+static Game inlet(const char *lane) {
+  Room r = field;
+  r.rows[5] = lane;
+  Game g;
+  assert(game_load(&g, &r));
+  return g;
+}
+
+static void ticks(Game *g, int n) { while (n--) game_tick(g); }
+static void tap(Game *g) { game_walk(g, true); game_walk(g, false); }
+static void stride(Game *g, Dir d) {
+  game_face(g, d);
+  for (int j=0; j<2 && g->outcome==ACTIVE; ++j) {
+    tap(g);
+    ticks(g, g->cooldown);
+  }
+}
+
+static void input(void) {
+  Play p;
+  play_begin(&p, 0);
+  play_select(&p, true);
+  play_select(&p, false);
+  p.game = inlet("#.@*......#");
+  play_down(&p, 21, 190);
+  play_drag(&p, 65, 189, true);
+  assert(p.game.hero.x == 4 && p.game.facing == EAST);
+  play_select(&p, true);
+  assert(p.game.hero.x == 5 && p.game.shots == 2);
+  play_down(&p, 70, 140);
+  play_drag(&p, 68, 91, false);
+  play_drag(&p, 74, 140, true);
+  for (int i=0; i<6; ++i) play_tick(&p);
+  assert(p.game.hero.x == 5 && p.game.hero.y == 8 && p.game.shots == 2);
+  play_down(&p, 51, 90);
+  play_drag(&p, 53, 88, true);
+  assert(p.game.shots == 1 && p.game.bolts[0].dir == NORTH);
+  play_select(&p, false);
+  for (int i=0; i<6; ++i) play_tick(&p);
+  assert(p.game.hero.y == 8);
+  play_select(&p, true);
+  play_back(&p);
+  unsigned when = p.game.tick;
+  play_tick(&p);
+  assert(p.game.tick == when && p.screen == PAUSED);
+  play_back(&p);
+  for (int i=0; i<8; ++i) play_tick(&p);
+  assert(p.game.hero.y == 7 && !p.game.walking);
+  play_down(&p, 70, 10);
+  play_drag(&p, 70, 45, true);
+  assert(p.game.facing == SOUTH);
+  play_down(&p, 70, 10);
+  play_drag(&p, 20, 14, true);
+  assert(p.game.facing == WEST);
+}
+
+static void terrain(void) {
+  Game g = inlet("#.@<......#");
+  stride(&g, EAST);
+  assert(g.hero.x == 4);
+  stride(&g, NORTH); stride(&g, EAST); stride(&g, SOUTH);
+  assert(g.hero.x == 6 && g.hero.y == 10);
+  stride(&g, WEST);
+  assert(g.hero.x == 4);
+  g = inlet("#.@:......#");
+  game_walk(&g, true);
+  ticks(&g, 8);
+  assert(g.hero.x == 6);
+  game_tick(&g);
+  assert(g.hero.x == 7);
+  g = inlet("#.@BP..R..#");
+  stride(&g, EAST);
+  assert(g.powered == 1 && !game_ready(&g));
+  stride(&g, EAST);
+  assert(g.powered == 0);
+  stride(&g, EAST); stride(&g, EAST);
+  assert(g.blocks[0].x == 12 && g.hero.x == 10);
+  g = inlet("#.@.+C....#");
+  ticks(&g, 140);
+  assert(g.mobs[0].pos.x == 10 && g.outcome == ACTIVE);
+  g = inlet("#.@..H....#");
+  ticks(&g, 20);
+  assert(g.mobs[0].pos.x == 11);
+  g = inlet("#.@..C....#");
+  ticks(&g, 100);
+  assert(g.outcome == LOST);
+}
+
+static void combat(void) {
+  Game g = inlet("#.@T...S..#");
+  stride(&g, EAST);
+  assert(g.hero.x == 4);
+  ticks(&g, 35);
+  assert(g.outcome == ACTIVE && g.mobs[0].timer);
+  ticks(&g, 20);
+  assert(g.outcome == LOST);
+  g = inlet("#.@R...S..#");
+  ticks(&g, 80);
+  assert(g.outcome == ACTIVE && g.hero.x == 4);
+  g = inlet("#.@.B..S..#");
+  ticks(&g, 80);
+  assert(g.outcome == ACTIVE);
+  g = inlet("#.@...S...#");
+  ticks(&g, 40);
+  assert(g.bolts[0].live);
+  g.nblocks = 1;
+  g.blocks[0] = (Pos){8,10};
+  ticks(&g, 15);
+  assert(g.outcome == ACTIVE && !g.bolts[0].live);
+  g = inlet("#.@*S.....#");
+  stride(&g, EAST);
+  assert(game_fire(&g));
+  ticks(&g, 3);
+  assert(g.mobs[0].form == SHELL);
+  stride(&g, EAST);
+  assert(g.mobs[0].pos.x == 10);
+  assert(game_fire(&g));
+  ticks(&g, 3);
+  assert(g.mobs[0].form == GONE && !game_fire(&g));
+  ticks(&g, 90);
+  assert(g.mobs[0].form == GONE);
+  stride(&g, WEST);
+  ticks(&g, 20);
+  assert(g.mobs[0].form == AWAKE && g.mobs[0].pos.x == 8);
+  g = inlet("#.@*S~~...#");
+  stride(&g, EAST);
+  assert(game_fire(&g));
+  ticks(&g, 3);
+  stride(&g, EAST); stride(&g, EAST); stride(&g, EAST);
+  assert(g.hero.x == 12 && g.mobs[0].pos.x == 12);
+  ticks(&g, 160);
+  assert(g.outcome == LOST && g.mobs[0].form == AWAKE);
+  g = inlet("#.@*S.....#");
+  stride(&g, EAST); assert(game_fire(&g)); ticks(&g, 161);
+  assert(g.mobs[0].form == AWAKE);
+}
+
+static void tools(void) {
+  for (int lava=0; lava<2; ++lava) {
+    Game g = inlet(lava ? "#.@o!.....#" : "#.@o~.....#");
+    g.grant[BRIDGE] = 1;
+    stride(&g, EAST);
+    game_face(&g, WEST);
+    assert(!game_use(&g) && g.tools);
+    game_face(&g, EAST);
+    assert(game_use(&g) && !game_use(&g));
+    stride(&g, EAST);
+    ticks(&g, 193);
+    assert(g.hero.x == 8 && g.outcome == ACTIVE);
+    game_tick(&g);
+    assert(g.outcome == LOST && g.map[5][4] == (lava ? '!' : '~'));
+  }
+  Game g = inlet("#.@oR<....#");
+  g.grant[HAMMER] = g.grant[TURN] = 1;
+  stride(&g, EAST);
+  assert(game_use(&g) && g.map[5][4] == '.');
+  stride(&g, EAST);
+  assert(game_use(&g) && g.map[5][5] == '^' && !g.tools);
+}
+
+static void progress(void) {
+  Room room = field;
+  room.rows[1] = room.rows[2] = "#.........#";
+  room.rows[5] = "#.@VoE..M.#";
+  Game g;
+  assert(game_load(&g, &room));
+  stride(&g, EAST);
+  assert(!g.lit && g.hero.x == 4);
+  stride(&g, NORTH); stride(&g, EAST); stride(&g, EAST); stride(&g, SOUTH);
+  assert(game_ready(&g) && !g.lit);
+  stride(&g, EAST);
+  assert(g.hero.x == 8);
+  stride(&g, WEST);
+  assert(g.lit && g.nmobs == 0);
+  stride(&g, EAST); stride(&g, EAST);
+  assert(g.outcome == ESCAPED);
+  Play p;
+  play_begin(&p, 0);
+  play_select(&p, true);
+  for (int i=2; i>=0; --i) {
+    play_back(&p);
+    for (int j=0; j<3; ++j) play_vertical(&p, false);
+    play_select(&p, true);
+    assert(p.lives == i && p.room == 0);
+  }
+  assert(p.screen == OUT_OF_LIGHT);
+  play_select(&p, true);
+  assert(p.screen == HARBOR && p.lives == 3);
+  play_select(&p, true);
+  p.game = inlet("#.@..C....#");
+  for (int i=0; i<120; ++i) play_tick(&p);
+  assert(p.screen == RETRY && p.lives == 2);
+  play_select(&p, true);
+  assert(p.game.outcome == ACTIVE && !p.game.stars && p.lives == 2);
+  room.rows[5] = "#.@oVB.PE.#";
+  assert(game_load(&g, &room));
+  stride(&g, EAST); stride(&g, EAST);
+  assert(g.stars == g.total && !g.lit && g.hero.x == 6);
+  room.rows[5] = "#.@oV.E...#";
+  assert(game_load(&g, &room));
+  stride(&g, EAST);
+  assert(game_fire(&g) == false);
+  g.bolts[0] = (Bolt){.pos={14,10}, .dir=WEST, .hostile=true, .live=true};
+  tap(&g);
+  assert(g.lit && !g.bolts[0].live);
+  room.rows[5] = "#.@VoEE...#";
+  assert(!game_load(&g, &room));
+  room.rows[5] = "short";
+  assert(!game_load(&g, &room));
+}
+
+static void route_failure(int index, const Game *g, const char *at) {
+  fprintf(stderr, "%s at %td [%s] pos=%d,%d stars=%d/%d pads=%d/%d lit=%d state=%d tick=%u\n",
+          rooms[index].name, at-routes[index], at, g->hero.x, g->hero.y,
+          g->stars, g->total, g->powered, g->relays, g->lit, g->outcome, g->tick);
+  exit(1);
+}
+
+static void campaign(void) {
+  assert((int)(sizeof routes/sizeof routes[0]) == room_count);
+  Play p;
+  play_begin(&p, 0);
+  for (int i=0; i<room_count; ++i) {
+    Game *g = &p.game;
+    assert(p.room == i && game_load(g, &rooms[i]));
+    play_select(&p, true);
+    play_select(&p, false);
+    const char *s = routes[i];
+    for (; *s && g->outcome == ACTIVE; ++s) {
+      const char *dirs = "URDLurdl";
+      const char *d = strchr(dirs, *s);
+      if (d) {
+        Dir dir = (Dir)((d-dirs) % 4);
+        if (d-dirs < 4) {
+          Pos from = g->hero;
+          stride(g, dir);
+          if (g->outcome == ACTIVE && abs(from.x-g->hero.x) + abs(from.y-g->hero.y) != 2)
+            route_failure(i, g, s);
+        } else game_face(g, dir);
+      } else if (*s == '.') game_tick(g);
+      else if (*s == 'X') game_cycle(g);
+      else if (*s == 'A') { if (!game_use(g)) route_failure(i,g,s); }
+      else if (*s == 'F') { if (!game_fire(g)) route_failure(i,g,s); }
+      else route_failure(i, g, s);
+    }
+    if (*s || g->outcome != ESCAPED || !g->lit) route_failure(i, g, s);
+    play_tick(&p);
+    Play saved;
+    play_begin(&saved, play_checkpoint(&p));
+    assert(saved.unlocked == p.room && saved.room == p.room && saved.lives == 3);
+    assert(saved.completed == (i+1 == room_count));
+    printf("%02d  %-18s  %u ticks\n", i+1, rooms[i].name, g->tick);
+  }
+  assert(p.screen == FINISHED);
+}
+
+int main(void) {
+  input(); terrain(); combat(); tools(); progress(); campaign();
+  puts("Input, terrain, combat, tools, lives, saves and all island routes passed.");
+  return 0;
+}

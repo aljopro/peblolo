@@ -1,0 +1,9 @@
+.host/
+.build/
+build/
+node_modules/
+.lock-waf*
+.waf*
+__pycache__/
+*.pbw
+*.o

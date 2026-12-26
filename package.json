@@ -1,0 +1,18 @@
+{
+  "name": "peblolo",
+  "author": "Jensen Chappell",
+  "version": "1.0.0",
+  "license": "MIT",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Peblolo",
+    "uuid": "859e4f05-8167-474d-b8cb-e7f70e325457",
+    "sdkVersion": "3",
+    "targetPlatforms": ["emery"],
+    "watchapp": { "watchface": false },
+    "messageKeys": [],
+    "resources": { "media": [] }
+  }
+}
