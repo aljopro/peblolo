@@ -3,7 +3,7 @@
 const Room rooms[] = {
   {
     .name = "Tideglass Bay",
-    .hint = "Collect all three hearts. Claim the open chest, then leave by the exit door.",
+    .hint = "Collect all three hearts. Claim the open chest, then climb the exit stairs.",
     .rows = {
       "###########",
       "#~~..TT...#",

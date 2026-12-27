@@ -11,7 +11,7 @@ typedef struct { int8_t x, y; } Pos;
 
 // # wall, R rock, T pine, ~ river, u/r/d/l river currents (N/E/S/W),
 // ! lava, : sand, + flowers/grass, ^>v< arrows, . floor,
-// o heart, * magic heart, V chest, E exit door,
+// o heart, * magic heart, V chest, E exit stairs,
 // = temporary bridge, c cracked bridge (2 uses), k badly cracked bridge (1 use),
 // @ start (faces east), B emerald block, P relay pad,
 // S Gol sentry, C Alma roller, H horizontal patrol, D vertical patrol,
