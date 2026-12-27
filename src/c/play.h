@@ -12,7 +12,7 @@ enum { MUTE_LEFT = 164, MUTE_BOTTOM = 36 };
 // SCORES_LEFT opens the scores.
 enum { ROOMS_TOP = 159, PLAY_TOP = 197, SCORES_LEFT = 172, SCREEN_MID = 100 };
 // The scores screen's room heading, split the same way.
-enum { HEADING_BOTTOM = 90 };
+enum { HEADING_BOTTOM = 86 };
 // Stored per room, independently of the campaign checkpoint.
 typedef struct {
   uint32_t last_ms, last_steps;

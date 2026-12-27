@@ -109,16 +109,21 @@ static void starred(GContext *ctx, const char *s, const char *font, GColor color
   star(ctx, 100 + size.w / 2 + 4, y + 4);
 }
 
+// The button on a brick-framed screen, with room between it and the walls.
+static void frame_button(GContext *ctx, const char *s) {
+  button(ctx, s, 36, 173, 128, 24);
+}
+
 static void guide(GContext *ctx) {
   art_frame(ctx);
   label(ctx, rooms[play.room].name, BODY, GOLD, 22, 26);
   rect(ctx, PEACH, 28, 49, 144, 1);
-  label(ctx, rooms[play.room].hint, SMALL, WHITE, 54, 72);
-  rect(ctx, BROWN, 28, 128, 144, 1);
+  label(ctx, rooms[play.room].hint, SMALL, WHITE, 52, 64);
+  rect(ctx, BROWN, 28, 118, 144, 1);
   label(ctx, touch ? "Swipe: face  Tap: shoot\nUp: use  2x: cycle\nDown: turn  Hold: spin" :
                      "Select: walk  Hold Up: fire\nUp: use  2x: cycle\nDown: turn  Hold: spin",
-        SMALL, CYAN, 130, 48);
-  button(ctx, "Resume", 30, 181, 140, 26);
+        SMALL, CYAN, 121, 48);
+  frame_button(ctx, "Resume");
 }
 
 static void stats(GContext *ctx, uint32_t ms, uint32_t steps, int y) {
@@ -143,17 +148,17 @@ static void scores(GContext *ctx) {
   label(ctx, "SCORES", BODY, PINK, 22, 24);
   snprintf(line, sizeof line, "%s ROOM %02d / %02d %s", play.unlocked ? "<" : "",
            play.room + 1, room_count, play.unlocked ? ">" : "");
-  starred(ctx, line, SMALL, cleared ? GOLD : CYAN, 46, 16, cleared);
-  label(ctx, rooms[play.room].name, BODY, CREAM, 62, 24);
-  rect(ctx, PEACH, 28, 90, 144, 1);
+  starred(ctx, line, SMALL, cleared ? GOLD : CYAN, 44, 16, cleared);
+  label(ctx, rooms[play.room].name, BODY, CREAM, 59, 24);
+  rect(ctx, PEACH, 28, 86, 144, 1);
   if (cleared && record.last_steps) {
-    label(ctx, "Last run", SMALL, PINK, 97, 18);
-    stats(ctx, record.last_ms, record.last_steps, 114);
-    bests(ctx, 140);
+    label(ctx, "Last run", SMALL, PINK, 90, 18);
+    stats(ctx, record.last_ms, record.last_steps, 106);
+    bests(ctx, 130);
   } else {
-    label(ctx, cleared ? "Replay to set a record" : "Not cleared yet", SMALL, CYAN, 122, 34);
+    label(ctx, cleared ? "Replay to set a record" : "Not cleared yet", SMALL, CYAN, 116, 34);
   }
-  button(ctx, "Back", 30, 181, 140, 26);
+  frame_button(ctx, "Back");
 }
 
 static void results(GContext *ctx) {
@@ -167,7 +172,7 @@ static void results(GContext *ctx) {
   rect(ctx, BROWN, 28, 143, 144, 1);
   label(ctx, !record_saved ? "Record not saved" : final ? "All chests claimed!" :
              rooms[play.room].name, SMALL, record_saved ? CREAM : PINK, 149, 22);
-  button(ctx, final ? "Return to title" : "Next room", 30, 180, 140, 25);
+  frame_button(ctx, final ? "Return to title" : "Next room");
 }
 
 static void draw(Layer *layer, GContext *ctx) {
