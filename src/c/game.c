@@ -221,11 +221,19 @@ static void step(Game *g) {
   } else if (!water_supported(g, to)) return;
   if (obstacle && !push(g, obstacle, shell)) return;
   g->hero = to;
+  g->heading = g->facing;
+  g->dragging = obstacle || (raft && same(*raft, to));
+  if (g->dragging) g->dragged = obstacle ? *obstacle : to;
   ++g->steps; // Only voluntary half-steps, not currents or enemy pushes.
   wear_cracked(g, from, to);
-  g->cooldown = touches(g, from, ':') ? 6 : 3;
+  g->cooldown = g->step_len = touches(g, from, ':') ? 6 : STEP;
   if (danger) g->outcome = LOST;
   else collect(g);
+}
+
+static void first_step(Game *g) {
+  step(g);
+  if (g->cooldown && g->cooldown < FIRST_STEP) g->cooldown = g->step_len = FIRST_STEP;
 }
 
 void game_face(Game *g, Dir direction) { g->facing = direction; }
@@ -234,9 +242,12 @@ void game_walk(Game *g, bool pressed) {
   if (g->outcome != ACTIVE || g->walking == pressed) return;
   g->walking = pressed;
   if (pressed) {
-    g->walk_hold = WALK_HOLD;
     if (g->cooldown) g->step_pending = true;
-    else step(g);
+    else first_step(g);
+  } else if (g->step_len == FIRST_STEP && g->cooldown > FIRST_STEP - STEP) {
+    // Let go early: that half-step finishes at the ordinary pace.
+    g->cooldown -= FIRST_STEP - STEP;
+    g->step_len = STEP;
   }
 }
 
@@ -475,10 +486,10 @@ void game_tick(Game *g) {
   if (g->outcome != ACTIVE) return;
   ++g->tick;
   if (g->cooldown) --g->cooldown;
-  if (g->walk_hold) --g->walk_hold;
-  if (!g->cooldown && (g->step_pending || (g->walking && !g->walk_hold))) {
+  if (!g->cooldown && (g->walking || g->step_pending)) {
+    if (g->step_pending && g->walking) first_step(g);
+    else step(g);
     g->step_pending = false;
-    step(g);
     if (g->outcome != ACTIVE) return;
   }
   drift_eggs(g);

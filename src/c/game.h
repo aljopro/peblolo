@@ -4,8 +4,10 @@
 
 // Positions are top-left corners in half tiles. Actors occupy 2 x 2 units.
 enum { SIDE = 11, MAX_MOBS = 12, MAX_BLOCKS = 12, MAX_BOLTS = 16, HZ = 20 };
-// A held move button starts repeating after this, so a quick press is one half-step.
-enum { WALK_HOLD = HZ * 3 / 10 };
+// A half-step takes STEP ticks. While a button stays down, the one it starts
+// with stretches to FIRST_STEP, so a quick press moves only that far and a held
+// one flows straight on into the next.
+enum { STEP = 3, FIRST_STEP = HZ / 4 };
 typedef enum { NORTH, EAST, SOUTH, WEST } Dir;
 typedef enum { BRIDGE, HAMMER, TURN, TOOLS } Tool;
 typedef enum { ACTIVE, LOST, ESCAPED } Outcome;
@@ -51,7 +53,13 @@ typedef struct {
   uint8_t grant[TOOLS], tools; // tools is a bitmask
   Tool selected;
   bool lit, walking, step_pending;
-  uint8_t cooldown, walk_hold;
+  uint8_t cooldown;
+  // The half-step under way, so it can be drawn as a glide: its length in ticks,
+  // its direction, and where the block or egg moving with the hero now is.
+  uint8_t step_len;
+  Dir heading;
+  Pos dragged;
+  bool dragging;
   uint32_t tick, steps;
   Outcome outcome;
 } Game;

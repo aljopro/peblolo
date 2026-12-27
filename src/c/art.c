@@ -155,14 +155,27 @@ static bool is_land(const Game *g, int row, int col) {
   return !is_water_tile(c) && c != '!' && c != '#';
 }
 
-static const Sprite *hero_sprite(Dir dir, bool step) {
-  switch (dir) {
-    case NORTH: return &SPR_HERO_N;
-    case EAST:  return step ? &SPR_HERO_E2 : &SPR_HERO_E;
-    case SOUTH: return step ? &SPR_HERO_S2 : &SPR_HERO_S;
-    case WEST:  return &SPR_HERO_W;
+// Pose 0 stands; 1 and 2 are the two halves of the walk.
+static const Sprite *hero_sprite(Dir dir, int pose) {
+  static const Sprite *const frames[4][3] = {
+    [NORTH] = {&SPR_HERO_N, &SPR_HERO_N_A, &SPR_HERO_N_B},
+    [EAST] = {&SPR_HERO_E, &SPR_HERO_E_A, &SPR_HERO_E_B},
+    [SOUTH] = {&SPR_HERO_S, &SPR_HERO_S_A, &SPR_HERO_S_B},
+    [WEST] = {&SPR_HERO_W, &SPR_HERO_W_A, &SPR_HERO_W_B},
+  };
+  return frames[dir][pose];
+}
+
+// Draws something part way through the half-step under way, not where it will end.
+static void glide(const Game *g, int *x, int *y) {
+  if (!g->cooldown) return;
+  int behind = 9 * g->cooldown / g->step_len;
+  switch (g->heading) {
+    case NORTH: *y += behind; break;
+    case EAST:  *x -= behind; break;
+    case SOUTH: *y -= behind; break;
+    case WEST:  *x += behind; break;
   }
-  return &SPR_HERO_S;
 }
 
 static const Sprite *sentry_sprite(Dir dir) {
@@ -193,7 +206,7 @@ static void hud_text(GContext *ctx, const char *s, int x, int y, int w,
 void art_hero(GContext *ctx, int x, int y, Dir dir) {
   GBitmap *fb = graphics_capture_frame_buffer(ctx);
   if (!fb) return;
-  fb_blit(fb, x, y, hero_sprite(dir, false));
+  fb_blit(fb, x, y, hero_sprite(dir, 0));
   graphics_release_frame_buffer(ctx, fb);
 }
 
@@ -485,6 +498,8 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
       int col = g->blocks[i].x / 2;
       int row = g->blocks[i].y / 2;
       bool on_relay = !((g->blocks[i].x | g->blocks[i].y) & 1) && g->map[row][col] == 'P';
+      if (g->dragging && g->blocks[i].x == g->dragged.x && g->blocks[i].y == g->dragged.y)
+        glide(g, &x, &y);
       fb_blit(fb, x, y, on_relay ? &SPR_BLOCK_LIT : &SPR_BLOCK);
     }
 
@@ -495,6 +510,8 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
       if (m->form == GONE) continue;
       int x = FIELD_X + m->pos.x * 9;
       int y = FIELD_Y + m->pos.y * 9;
+      if (g->dragging && m->form == SHELL && m->pos.x == g->dragged.x && m->pos.y == g->dragged.y)
+        glide(g, &x, &y);
       if (m->form == ASLEEP) {
         fb_blit(fb, x, y, &SPR_LEEPER_SLEEP);
       } else if (m->form == SHELL) {
@@ -536,10 +553,13 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
       else fb_blit(fb, x, y, b->hostile ? &SPR_BOLT_HOSTILE : &SPR_BOLT_HERO);
     }
 
-    // Hero (with directional walk step frame)
-    bool stepping = g->walking && ((g->tick >> 1) & 1);
-    fb_blit(fb, FIELD_X + g->hero.x * 9, FIELD_Y + g->hero.y * 9,
-            hero_sprite(g->facing, stepping));
+    // Hero: a step pose for most of each half-step, alternating sides.
+    int hx = FIELD_X + g->hero.x * 9, hy = FIELD_Y + g->hero.y * 9;
+    glide(g, &hx, &hy);
+    int pose = g->cooldown > 1 ? 1 + (int)(g->steps & 1) : 0;
+    // Seen from the front or back, he rocks toward the foot he's standing on.
+    if (pose && (g->facing == NORTH || g->facing == SOUTH)) hx += pose == 1 ? -1 : 1;
+    fb_blit(fb, hx, hy, hero_sprite(g->facing, pose));
 
     // Bottom HUD chrome + pixel icons
     fb_rect(fb, 0, HUD_Y, SCREEN_W, SCREEN_H - HUD_Y, ARGB_BLACK);

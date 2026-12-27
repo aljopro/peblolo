@@ -61,29 +61,6 @@
       ]
     },
     {
-      "name": "hero_s2",
-      "rows": [
-        "..................",
-        ".....kkkkkkkk.....",
-        "...kkllUUUUUUkk...",
-        "..kllUUUUUUUUUUk..",
-        ".klUUUUUUUUUUUUUk.",
-        ".kUUUwwwUUwwwUUUk.",
-        ".kUUwwwwUUwwwwUUk.",
-        "kUUUwkkwUUwkkwUUUk",
-        "kUUUwkkwUUwkkwUUUk",
-        "kUUUwwwwUUwwwwUUUk",
-        "kwwUwwwUUUUwwwUUwk",
-        "kwwUUUUUUUUUUUUwwk",
-        ".kUUUBUUUUUUUBUUk.",
-        ".kBBwBBBUUUBBBwBk.",
-        "..kkBBBBBBBBBBkk..",
-        "..kwwwk....kwwwk..",
-        "...kkk......kkk...",
-        ".................."
-      ]
-    },
-    {
       "name": "hero_n",
       "rows": [
         "..................",
@@ -130,29 +107,6 @@
       ]
     },
     {
-      "name": "hero_e2",
-      "rows": [
-        "..................",
-        ".....kkkkkkkk.....",
-        "...kkllUUUUUUkk...",
-        "..kllUUUUUUUUUUk..",
-        ".klUUUUUUUUUUUUUk.",
-        ".kUUUUUUwwwUUwwUk.",
-        ".kUUUUUwwwwUwwwwk.",
-        "kUUUUUUwwkkUwwkkk.",
-        "kUUUUUUwwkkUwwkkk.",
-        "kUUUUUUwwwwUwwwwk.",
-        "kUUUUUUUwwwUUwwUk.",
-        "kUUUwwUUUUUUUUUUk.",
-        "kUUUwwwUUBBBBBBUk.",
-        ".kUUUBBBBBwBBBUk..",
-        "..kkBBBBBBBBBBkk..",
-        ".kwwwkk...kwwwk...",
-        "..kkkk.....kkk....",
-        ".................."
-      ]
-    },
-    {
       "name": "hero_w",
       "rows": [
         "..................",
@@ -172,6 +126,190 @@
         "..kkBBBBBBBBBBkk..",
         "..kwwwkkkkkkwwwk..",
         "...kkk......kkk...",
+        ".................."
+      ]
+    },
+    {
+      "name": "hero_s_a",
+      "rows": [
+        ".....kkkkkkkk.....",
+        "...kkllUUUUUUkk...",
+        "..kllUUUUUUUUUUk..",
+        ".klUUUUUUUUUUUUUk.",
+        ".kUUUwwwUUwwwUUUk.",
+        ".kUUwwwwUUwwwwUkk.",
+        "kUUUwkkwUUwkkwkwwk",
+        "kUUUwkkwUUwkkwkwwk",
+        "kUUUwwwwUUwwwwkwwk",
+        "kUUUwwwUUUUwwwUkk.",
+        "kUUUUUUUUUUUUUUUUk",
+        "kwUUUUUUUUUUUUUUk.",
+        "kwwUBUUUUUUUUBUUk.",
+        ".kwwBBBUUUUkwwwk..",
+        "..kkBBBBBBBkwwwk..",
+        "....kwwwwkkkkkk...",
+        ".....kkkk.........",
+        ".................."
+      ]
+    },
+    {
+      "name": "hero_s_b",
+      "rows": [
+        ".....kkkkkkkk.....",
+        "...kkllUUUUUUkk...",
+        "..kllUUUUUUUUUUk..",
+        ".klUUUUUUUUUUUUUk.",
+        ".kUUUwwwUUwwwUUUk.",
+        ".kkUwwwwUUwwwwUUk.",
+        "kwwkwkkwUUwkkwUUUk",
+        "kwwkwkkwUUwkkwUUUk",
+        "kwwkwwwwUUwwwwUUUk",
+        ".kkUwwwUUUUwwwUUUk",
+        "kUUUUUUUUUUUUUUUUk",
+        ".kUUUUUUUUUUUUUUwk",
+        ".kUUBUUUUUUUUBUwwk",
+        "..kwwwkUUUUBBBwwk.",
+        "..kwwwkBBBBBBBkk..",
+        "...kkkkkkwwwwk....",
+        ".........kkkk.....",
+        ".................."
+      ]
+    },
+    {
+      "name": "hero_n_a",
+      "rows": [
+        ".....kkkkkkkk.....",
+        "...kkllUUUUUUkk...",
+        "..kllUUUUUUUUUUk..",
+        ".klUUUUUUUUUUUUUk.",
+        ".kUUUUUUUUUUUUUUk.",
+        ".kUUUUUUUUUUUUUkk.",
+        "kUUUUUllUUllUUkwwk",
+        "kUUUUUUUllUUUUkwwk",
+        "kUUUUUUUUUUUUUkwwk",
+        "kUUUUUUUUUUUUUUkk.",
+        "kUUUUUUUUUUUUUUUUk",
+        "kwUUUUUUUUUUUUUUk.",
+        "kwwUBUUUUUUUUBUUk.",
+        ".kwwBBBUUUUkwwwk..",
+        "..kkBBBBBBBkwwwk..",
+        "....kwwwwkkkkkk...",
+        ".....kkkk.........",
+        ".................."
+      ]
+    },
+    {
+      "name": "hero_n_b",
+      "rows": [
+        ".....kkkkkkkk.....",
+        "...kkllUUUUUUkk...",
+        "..kllUUUUUUUUUUk..",
+        ".klUUUUUUUUUUUUUk.",
+        ".kUUUUUUUUUUUUUUk.",
+        ".kkUUUUUUUUUUUUUk.",
+        "kwwkUUllUUllUUUUUk",
+        "kwwkUUUUllUUUUUUUk",
+        "kwwkUUUUUUUUUUUUUk",
+        ".kkUUUUUUUUUUUUUUk",
+        "kUUUUUUUUUUUUUUUUk",
+        ".kUUUUUUUUUUUUUUwk",
+        ".kUUBUUUUUUUUBUwwk",
+        "..kwwwkUUUUBBBwwk.",
+        "..kwwwkBBBBBBBkk..",
+        "...kkkkkkwwwwk....",
+        ".........kkkk.....",
+        ".................."
+      ]
+    },
+    {
+      "name": "hero_e_a",
+      "rows": [
+        "..................",
+        "..................",
+        ".....kkkkkkkk.....",
+        "...kkllUUUUUUkk...",
+        "..kllUUUUUUUUUUk..",
+        ".klUUUUUUUUUUUUUk.",
+        ".kUUUUUUwwwUUwwUk.",
+        ".kUUUUUwwwwUwwwwk.",
+        "kUUUUUUwwkkUwwkkk.",
+        "kUUUUUUwwkkUwwkkk.",
+        "kUUUkkkwwwwUwwwwk.",
+        "kUUkwwwkwwwUUwwUk.",
+        "kUUkwwwwkUUUUUUUk.",
+        "kUUUkwwwkBBBBBBUk.",
+        ".kUUBkkkBBBUBBk...",
+        "..kkBBBBBBBBBBkk..",
+        ".....kwwwwwk......",
+        "......kkkkk......."
+      ]
+    },
+    {
+      "name": "hero_e_b",
+      "rows": [
+        ".....kkkkkkkk.....",
+        "...kkllUUUUUUkk...",
+        "..kllUUUUUUUUUUk..",
+        ".klUUUUUUUUUUUUUk.",
+        ".kUUUUUUwwwUUwwUk.",
+        ".kUUUUUwwwwUwwwwk.",
+        "kUUUUUUwwkkUwwkkk.",
+        "kUUUUUUwwkkUwwkkk.",
+        "kkkUUUUwwwwUwwwwk.",
+        "kwwkUUUUwwwUUwwUk.",
+        "kwwwkUUUUUUUUUUUk.",
+        ".kwwkUUUUBBBBBBUk.",
+        "..kkBBBBBBBUBBUk..",
+        "..kkBBBBBBBBBBkk..",
+        ".kwwwkk....kwwwk..",
+        ".kwwk.......kwwwk.",
+        "..kk.........kkk..",
+        ".................."
+      ]
+    },
+    {
+      "name": "hero_w_a",
+      "rows": [
+        "..................",
+        "..................",
+        ".....kkkkkkkk.....",
+        "...kkUUUUUUllkk...",
+        "..kUUUUUUUUUUllk..",
+        ".kUUUUUUUUUUUUUlk.",
+        ".kUwwUUwwwUUUUUUk.",
+        ".kwwwwUwwwwUUUUUk.",
+        ".kkkwwUkkwwUUUUUUk",
+        ".kkkwwUkkwwUUUUUUk",
+        ".kwwwwUwwwwkkkUUUk",
+        ".kUwwUUwwwkwwwkUUk",
+        ".kUUUUUUUkwwwwkUUk",
+        ".kUBBBBBBkwwwkUUUk",
+        "...kBBUBBBkkkBUUk.",
+        "..kkBBBBBBBBBBkk..",
+        "......kwwwwwk.....",
+        ".......kkkkk......"
+      ]
+    },
+    {
+      "name": "hero_w_b",
+      "rows": [
+        ".....kkkkkkkk.....",
+        "...kkUUUUUUllkk...",
+        "..kUUUUUUUUUUllk..",
+        ".kUUUUUUUUUUUUUlk.",
+        ".kUwwUUwwwUUUUUUk.",
+        ".kwwwwUwwwwUUUUUk.",
+        ".kkkwwUkkwwUUUUUUk",
+        ".kkkwwUkkwwUUUUUUk",
+        ".kwwwwUwwwwUUUUkkk",
+        ".kUwwUUwwwUUUUkwwk",
+        ".kUUUUUUUUUUUkwwwk",
+        ".kUBBBBBBUUUUkwwk.",
+        "..kUBBUBBBBBBBkk..",
+        "..kkBBBBBBBBBBkk..",
+        "..kwwwk....kkwwwk.",
+        ".kwwwk.......kwwk.",
+        "..kkk.........kk..",
         ".................."
       ]
     },
