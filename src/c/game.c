@@ -234,6 +234,7 @@ void game_walk(Game *g, bool pressed) {
   if (g->outcome != ACTIVE || g->walking == pressed) return;
   g->walking = pressed;
   if (pressed) {
+    g->walk_hold = WALK_HOLD;
     if (g->cooldown) g->step_pending = true;
     else step(g);
   }
@@ -474,7 +475,8 @@ void game_tick(Game *g) {
   if (g->outcome != ACTIVE) return;
   ++g->tick;
   if (g->cooldown) --g->cooldown;
-  if (!g->cooldown && (g->walking || g->step_pending)) {
+  if (g->walk_hold) --g->walk_hold;
+  if (!g->cooldown && (g->step_pending || (g->walking && !g->walk_hold))) {
     g->step_pending = false;
     step(g);
     if (g->outcome != ACTIVE) return;

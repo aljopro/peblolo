@@ -4,6 +4,8 @@
 
 // Positions are top-left corners in half tiles. Actors occupy 2 x 2 units.
 enum { SIDE = 11, MAX_MOBS = 12, MAX_BLOCKS = 12, MAX_BOLTS = 16, HZ = 20 };
+// A held move button starts repeating after this, so a quick press is one half-step.
+enum { WALK_HOLD = HZ * 3 / 10 };
 typedef enum { NORTH, EAST, SOUTH, WEST } Dir;
 typedef enum { BRIDGE, HAMMER, TURN, TOOLS } Tool;
 typedef enum { ACTIVE, LOST, ESCAPED } Outcome;
@@ -49,7 +51,7 @@ typedef struct {
   uint8_t grant[TOOLS], tools; // tools is a bitmask
   Tool selected;
   bool lit, walking, step_pending;
-  uint8_t cooldown;
+  uint8_t cooldown, walk_hold;
   uint32_t tick, steps;
   Outcome outcome;
 } Game;

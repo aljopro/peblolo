@@ -46,7 +46,7 @@ static void input(void) {
   play_down(&p, 70, 140);
   play_drag(&p, 68, 91, false);
   play_drag(&p, 74, 140, true);
-  for (int i=0; i<6; ++i) play_tick(&p);
+  for (int i=0; i<9; ++i) play_tick(&p);
   assert(p.game.hero.x == 5 && p.game.hero.y == 8 && p.game.shots == 2);
   play_down(&p, 51, 90);
   play_drag(&p, 53, 88, true);
@@ -118,10 +118,22 @@ static void terrain(void) {
   assert(g.hero.x == 4);
   g = inlet("#.@:......#");
   game_walk(&g, true);
-  ticks(&g, 8);
+  ticks(&g, 11);
   assert(g.hero.x == 6);
   game_tick(&g);
   assert(g.hero.x == 7);
+  // A press shorter than the pause is one half-step; holding on keeps walking.
+  g = inlet("#.@.......#");
+  game_walk(&g, true);
+  ticks(&g, WALK_HOLD - 1);
+  game_walk(&g, false);
+  ticks(&g, 20);
+  assert(g.hero.x == 5);
+  game_walk(&g, true);
+  ticks(&g, WALK_HOLD);
+  assert(g.hero.x == 7);
+  ticks(&g, 3);
+  assert(g.hero.x == 8);
   g = inlet("#.@BP..R..#");
   stride(&g, EAST);
   assert(g.powered == 1 && !game_ready(&g));
