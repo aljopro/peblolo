@@ -70,6 +70,23 @@ static void input(void) {
   assert(p.game.facing == WEST);
 }
 
+static void buttons(void) {
+  Play p = {.screen = PLAYING};
+  p.game = inlet("#.@R......#");
+  p.game.tools = (1 << HAMMER) | (1 << BRIDGE);
+  p.game.selected = HAMMER;
+  play_vertical(&p, true, true);
+  assert(p.game.selected == BRIDGE && p.game.map[5][3] == 'R');
+  play_vertical(&p, true, true);
+  play_vertical(&p, true, false);
+  assert(p.game.map[5][3] == '.' && p.game.tools == (1 << BRIDGE));
+  game_face(&p.game, NORTH);
+  play_vertical(&p, false, true);
+  assert(p.game.facing == WEST);
+  play_vertical(&p, false, false);
+  assert(p.game.facing == NORTH && p.game.hero.x == 4 && p.game.hero.y == 10);
+}
+
 static void terrain(void) {
   Game g = inlet("#.@<......#");
   stride(&g, EAST);
@@ -195,7 +212,7 @@ static void progress(void) {
   play_select(&p, true);
   for (int i=2; i>=0; --i) {
     play_back(&p);
-    for (int j=0; j<3; ++j) play_vertical(&p, false);
+    for (int j=0; j<3; ++j) play_vertical(&p, false, false);
     play_select(&p, true);
     assert(p.lives == i && p.room == 0);
   }
@@ -232,6 +249,52 @@ static void route_failure(int index, const Game *g, const char *at) {
   exit(1);
 }
 
+static void records(void) {
+  Play p;
+  // Legacy saves only have an unlock index and a campaign-complete bit.
+  play_begin(&p, 0x50420301);
+  assert(play_cleared(&p, 0) && !play_cleared(&p, 1));
+  play_begin(&p, 0x5042070b);
+  assert(p.room == 12 && play_cleared(&p, 11) && !play_cleared(&p, 12));
+
+  Room lane = field;
+  lane.rows[1] = lane.rows[2] = "#.........#";
+  lane.rows[5] = "#.@oVE....#";
+  RoomRecord r = {0};
+  play_begin(&p, 0);
+  play_select(&p, true);
+  assert(game_load(&p.game, &lane));
+  play_clock_transition(&p, 1000);
+  stride(&p.game, WEST);
+  stride(&p.game, WEST); // wall
+  stride(&p.game, EAST);
+  assert(p.game.steps == 4);
+  play_back(&p);
+  play_clock_transition(&p, 4500);
+  assert(p.elapsed_ms == 3500);
+  play_back(&p);
+  play_clock_transition(&p, 64500);
+  play_select(&p, true);
+  while (p.screen == PLAYING && p.game.tick < 100) play_tick(&p);
+  assert(p.screen == ARRIVAL && p.game.steps == 9);
+  play_clock_transition(&p, 67000);
+  play_record(&p, &r);
+  assert(r.last_ms == 6000 && r.last_steps == 9);
+
+  play_back(&p);
+  play_vertical(&p, true, false);
+  play_select(&p, true);
+  assert(!p.elapsed_ms && !p.game.steps);
+  assert(game_load(&p.game, &lane));
+  play_clock_transition(&p, 70000);
+  for (int i=0; i<3; ++i) stride(&p.game, EAST);
+  play_tick(&p);
+  play_clock_transition(&p, 78000);
+  play_record(&p, &r);
+  assert(r.last_ms == 8000 && r.last_steps == 5);
+  assert(r.fastest_ms == 6000 && r.fewest_steps == 5);
+}
+
 static void campaign(void) {
   assert((int)(sizeof routes/sizeof routes[0]) == room_count);
   Play p;
@@ -265,6 +328,8 @@ static void campaign(void) {
     play_begin(&saved, play_checkpoint(&p));
     assert(saved.unlocked == p.room && saved.room == p.room && saved.lives == 3);
     assert(saved.completed == (i+1 == room_count));
+    assert(play_cleared(&saved, i));
+    if (!saved.completed) assert(!play_cleared(&saved, i+1));
     printf("%02d  %-18s  %u ticks\n", i+1, rooms[i].name, g->tick);
   }
   assert(p.screen == FINISHED);
@@ -320,6 +385,7 @@ static void expansion(void) {
   Pos start = g.hero;
   ticks(&g, 60);
   assert(g.outcome == ACTIVE && g.hero.x < start.x);
+  assert(g.steps == 0);
 
   // 6. Water currents drift a floating egg and its riding hero automatically.
   g = inlet("#.@*Krrr..#");
@@ -330,9 +396,11 @@ static void expansion(void) {
   stride(&g, EAST); // pushes egg onto r at (5,5)
   stride(&g, EAST); // boards egg raft (current may already carry hero+egg east!)
   int boarded_x = g.hero.x;
+  uint32_t boarded_steps = g.steps;
   assert(boarded_x >= 10 && g.hero.x == g.mobs[0].pos.x);
   ticks(&g, 50);
   assert(g.outcome == ACTIVE && g.hero.x > boarded_x && g.hero.x == g.mobs[0].pos.x);
+  assert(g.steps == boarded_steps);
 
   // 7. Cracked bridges (c -> k -> ~) survive two crossings and collapse into water.
   g = inlet("#.@c......#");
@@ -376,7 +444,8 @@ static void theme(void) {
 }
 
 int main(void) {
-  theme(); input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
-  puts("Input, terrain, combat, tools, lives, saves, theme and all island routes passed.");
+  theme(); buttons(); records();
+  input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
+  puts("Input, buttons, records, terrain, combat, tools, lives, saves, theme and all island routes passed.");
   return 0;
 }

@@ -156,7 +156,7 @@ const Room rooms[] = {
   },
   {
     .name = "Cinder Locks",
-    .hint = "Two powers, one heart. Down cycles. Hammer the rock first, then bridge the lava.",
+    .hint = "Double Up cycles powers. Hammer the rock first, then bridge the lava.",
     .rows = {
       "###########",
       "#T..!.T.E.#",

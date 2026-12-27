@@ -1,0 +1,73 @@
+name: Release Peblolo
+
+on:
+  push:
+    tags: ['v*']
+  release:
+    types: [published]
+
+# A release created in the web UI can also push a new tag.
+concurrency: peblolo-${{ github.ref }}
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set watch version from release tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a vMAJOR.MINOR.PATCH tag'; exit 1; }
+          npm pkg set version="${TAG#v}"
+      - name: Test campaign and generate sprites
+        run: |
+          make test
+          python3 tools/gen_sprites_c.py
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install Pebble SDK
+        run: |
+          uv tool install --python 3.12 pebble-tool==5.5.1
+          pebble sdk install 4.44
+      - name: Build and check Time 2 package
+        run: |
+          make build
+          unzip -t build/peblolo.pbw
+          unzip -p build/peblolo.pbw appinfo.json | jq -e --arg version "${TAG#v}" \
+            '.versionLabel == $version and .targetPlatforms == ["emery"]'
+          unzip -p build/peblolo.pbw emery/pebble-app.bin > "$RUNNER_TEMP/pebble-app.bin"
+          test -s "$RUNNER_TEMP/pebble-app.bin"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peblolo
+          path: build/peblolo.pbw
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: peblolo
+      - name: Attach the installable PBW to the tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" peblolo.pbw --clobber
+          else
+            gh release create "$TAG" peblolo.pbw --verify-tag --title "Peblolo $TAG" \
+              --notes "On your phone, [download peblolo.pbw](https://github.com/$GH_REPO/releases/download/$TAG/peblolo.pbw) and open it with the Pebble app while your Pebble Time 2 is connected." \
+              --generate-notes
+          fi
