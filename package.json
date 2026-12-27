@@ -13,6 +13,15 @@
     "targetPlatforms": ["emery"],
     "watchapp": { "watchface": false },
     "messageKeys": [],
-    "resources": { "media": [] }
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
+    }
   }
 }
