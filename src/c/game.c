@@ -102,11 +102,17 @@ static void collect(Game *g) {
   TILES(g->hero) {
     char c = g->map[y][x];
     if (c != 'o' && c != '*') continue;
-    if (c == '*') g->shots += 2;
+    if (c == '*') {
+      // Magic shots are a tool too, owned for as long as any are left.
+      g->shots += 2;
+      if (!g->tools) g->selected = SHOT;
+      g->tools |= 1 << SHOT;
+    }
     g->map[y][x] = '.';
     ++g->stars;
     for (int i = 0; i < TOOLS; ++i) if (g->grant[i] == g->stars) {
-      if (!g->tools) g->selected = (Tool)i;
+      // A room power just earned goes into the hand, even over the shot.
+      if (!(g->tools & ~(1 << SHOT))) g->selected = (Tool)i;
       g->tools |= 1 << i;
     }
   }
@@ -258,7 +264,9 @@ void game_cycle(Game *g) {
 }
 
 bool game_use(Game *g) {
-  if (g->outcome != ACTIVE || !g->tools || !aligned(g->hero)) return false;
+  if (g->outcome != ACTIVE || !g->tools) return false;
+  if (g->selected == SHOT) return game_fire(g); // A shot needs no alignment.
+  if (!aligned(g->hero)) return false;
   Pos p = offset(g->hero, g->facing, 2);
   if (!inside(p) || occupied(g, p, NULL)) return false;
   char *c = &g->map[p.y/2][p.x/2];
@@ -287,7 +295,10 @@ static bool launch_bolt(Game *g, Pos p, Dir d, bool hostile, bool sword) {
 bool game_fire(Game *g) {
   if (!g->shots || g->outcome != ACTIVE || !launch_bolt(g, g->hero, g->facing, false, false))
     return false;
-  --g->shots;
+  if (!--g->shots) {
+    g->tools &= ~(1 << SHOT);
+    if (g->selected == SHOT) game_cycle(g);
+  }
   return true;
 }
 
@@ -431,7 +442,7 @@ static void animate_mob(Game *g, Mob *m) {
   if (m->cooldown && --m->cooldown) return;
   if (m->kind == 'M' && g->stars < g->total) return;
   if (m->kind == 'S') {
-    shooter(g, m, x, y, false, HZ);
+    shooter(g, m, x, y, false, FIRE_WARNING);
   } else if (m->kind == 'G') {
     shooter(g, m, x, y, true, 6);
   } else if (m->kind == 'W' || m->kind == 'Z') {
@@ -458,6 +469,16 @@ static void animate_mob(Game *g, Mob *m) {
     if (!try_move(g, m, horizontal ? h : v) && x && y) try_move(g, m, horizontal ? v : h);
     m->cooldown = (m->kind == 'L') ? 12 : 14;
   }
+}
+
+// Moves happen at once; stride lets the renderer glide through them afterwards.
+static void step_mob(Game *g, Mob *m) {
+  Pos was = m->pos;
+  Form form = m->form;
+  uint8_t left = m->cooldown;
+  animate_mob(g, m);
+  if (form == AWAKE && m->form == AWAKE && !same(was, m->pos)) m->stride = m->cooldown;
+  else if (m->form != AWAKE || m->cooldown >= left) m->stride = 0;
 }
 
 static void drift_eggs(Game *g) {
@@ -493,8 +514,12 @@ void game_tick(Game *g) {
     if (g->outcome != ACTIVE) return;
   }
   drift_eggs(g);
-  for (int i = 0; i < MAX_BOLTS; ++i) if (g->bolts[i].live) fly(g, &g->bolts[i]);
-  for (int i = 0; i < g->nmobs; ++i) animate_mob(g, &g->mobs[i]);
+  for (int i = 0; i < MAX_BOLTS; ++i) {
+    Bolt *b = &g->bolts[i];
+    bool fireball = b->hostile && !b->sword;
+    if (b->live && !(fireball && g->tick % FIREBALL_TICKS)) fly(g, b);
+  }
+  for (int i = 0; i < g->nmobs; ++i) step_mob(g, &g->mobs[i]);
   if (g->bridge_base) {
     for (int y = 0; y < SIDE; ++y) for (int x = 0; x < SIDE; ++x) {
       if (g->bridge[y][x] && !--g->bridge[y][x]) {

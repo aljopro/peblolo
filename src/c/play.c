@@ -1,15 +1,17 @@
 #include "play.h"
 
-// Save room boundaries, never live positions or simulation pointers. A saved
-// zero life count returns to the harbor rather than bypassing game over.
-enum { LIVES = 3, SAVE_TAG = 0x50420000, SWIPE = 15, TAP = 8 };
+// Save room boundaries, never live positions or simulation pointers.
+enum { SAVE_TAG = 0x50420000, SWIPE = 15, TAP = 8 };
 // A held Down button turns again every TURN_SPIN, which leaves time to see the
 // direction and let go.
 enum { TURN_SPIN = HZ * 3 / 5 };
+// A finger resting this long walks. Sooner than this it may still be a swipe.
+enum { TOUCH_WAIT = HZ * 3 / 20 };
 
 void play_begin(Play *p, uint32_t save) {
-  *p = (Play){.lives=LIVES};
-  unsigned unlocked = save & 255, lives = (save >> 8) & 3;
+  *p = (Play){0};
+  // Bits 8 and 9 once held a life count, and are ignored.
+  unsigned unlocked = save & 255;
   if ((save & 0xffff0000) != SAVE_TAG || unlocked >= (unsigned)room_count) return;
   // A completed older campaign unlocks the first room added since that save.
   p->completed = (save & 1024) != 0;
@@ -18,11 +20,14 @@ void play_begin(Play *p, uint32_t save) {
     p->completed = false;
   }
   p->room = p->unlocked = unlocked;
-  if (lives) p->lives = lives;
 }
 
 uint32_t play_checkpoint(const Play *p) {
-  return SAVE_TAG | (p->completed ? 1024 : 0) | (p->lives << 8) | p->unlocked;
+  return SAVE_TAG | (p->completed ? 1024 : 0) | p->unlocked;
+}
+
+unsigned play_try(const Play *p) {
+  return p->deaths[p->room] + 1u;
 }
 
 bool play_cleared(const Play *p, int room) {
@@ -42,6 +47,8 @@ void play_clock_transition(Play *p, uint32_t now_ms) {
 void play_record(const Play *p, RoomRecord *r) {
   if (!r->last_steps || p->elapsed_ms < r->fastest_ms) r->fastest_ms = p->elapsed_ms;
   if (!r->last_steps || p->game.steps < r->fewest_steps) r->fewest_steps = p->game.steps;
+  if (!r->fewest_tries || p->took < r->fewest_tries) r->fewest_tries = p->took;
+  r->last_tries = p->took;
   r->last_steps = p->game.steps;
   r->last_ms = p->elapsed_ms;
 }
@@ -50,6 +57,8 @@ static void show(Play *p, Screen screen) {
   p->screen = screen;
   p->game.walking = p->game.step_pending = p->contact = false;
   p->spin = 0;
+  p->touch_wait = 0;
+  p->touch_walking = false;
   p->notice_left = 0;
 }
 
@@ -61,12 +70,15 @@ static void start(Play *p) {
 }
 
 static void lose(Play *p) {
-  show(p, --p->lives ? RETRY : OUT_OF_LIGHT);
+  if (play_try(p) < MAX_TRIES) ++p->deaths[p->room];
+  show(p, RETRY);
 }
 
 static void resolve(Play *p) {
   if (p->game.outcome == LOST) lose(p);
   else if (p->game.outcome == ESCAPED) {
+    p->took = (uint8_t)play_try(p);
+    p->deaths[p->room] = 0;
     if (p->room + 1 == room_count) {
       p->completed = true;
       show(p, FINISHED);
@@ -84,7 +96,7 @@ static void tell(Play *p, const char *text) {
 }
 
 static void cycle(Play *p) {
-  static const char *const names[] = {"Bridge", "Hammer", "Arrow"};
+  static const char *const names[] = {"Bridge", "Hammer", "Arrow", "Shot"};
   game_cycle(&p->game);
   tell(p, p->game.tools ? names[p->game.selected] : "No powers yet");
 }
@@ -100,7 +112,7 @@ void play_select(Play *p, bool pressed) {
           case RESUME: show(p, PLAYING); break;
           case HINT: show(p, GUIDE); break;
           case EQUIP: show(p, PLAYING); cycle(p); break;
-          case RESTART: lose(p); if (p->lives) start(p); break;
+          case RESTART: lose(p); start(p); break;
           case MUSIC: p->music_off = !p->music_off; break;
           case LEAVE: show(p, HARBOR); break;
           default: break;
@@ -108,8 +120,7 @@ void play_select(Play *p, bool pressed) {
         break;
       case GUIDE: show(p, PLAYING); break;
       case SCORES: show(p, HARBOR); break;
-      case OUT_OF_LIGHT: case FINISHED:
-        p->lives = LIVES;
+      case FINISHED:
         show(p, HARBOR);
         break;
       default: start(p); break;
@@ -125,9 +136,11 @@ void play_vertical(Play *p, bool up, bool twice) {
     p->choice = (Choice)((p->choice + (up ? CHOICES-1 : 1)) % CHOICES);
   } else if (p->screen == PLAYING) {
     if (!up) return; // Down is play_turn: it acts on press, not on click.
-    if (twice) cycle(p);
+    // With one tool there is nothing to switch to, so a quick pair still uses it.
+    bool shot = p->game.selected == SHOT;
+    if (twice && (p->game.tools & (p->game.tools - 1))) cycle(p);
     else if (!game_use(&p->game)) tell(p, p->game.tools ? "Align and face target" : "No powers yet");
-    else tell(p, "Power used");
+    else if (!shot) tell(p, "Power used");
   }
 }
 
@@ -147,10 +160,7 @@ void play_back(Play *p) {
     p->choice = RESUME;
     show(p, PAUSED);
   } else if (p->screen == PAUSED || p->screen == GUIDE) show(p, PLAYING);
-  else {
-    if (!p->lives) p->lives = LIVES;
-    show(p, HARBOR);
-  }
+  else show(p, HARBOR);
 }
 
 void play_mute(Play *p) {
@@ -161,17 +171,21 @@ void play_scores(Play *p) {
   if (p->screen == HARBOR) show(p, SCORES);
 }
 
-void play_shoot(Play *p) {
-  if (p->screen == PLAYING && !game_fire(&p->game)) tell(p, "Find a magic heart");
-}
-
 // The pause menu row under a point, or -1.
 static int menu_row(int y) {
   if (y < MENU_TOP || y >= MENU_TOP + CHOICES * MENU_ROW) return -1;
   return (y - MENU_TOP) / MENU_ROW;
 }
 
+static void touch_stop(Play *p) {
+  if (p->touch_walking) game_walk(&p->game, false);
+  p->touch_walking = false;
+  p->touch_wait = 0;
+}
+
 void play_down(Play *p, int x, int y) {
+  touch_stop(p);
+  if (p->screen == PLAYING) p->touch_wait = TOUCH_WAIT;
   p->contact = true;
   p->x = x;
   p->y = y;
@@ -215,14 +229,32 @@ void play_drag(Play *p, int x, int y, bool released) {
     }
     return;
   }
-  // Latch one turn immediately. Lift after steering never spends a shot.
+  // Once walking, the finger may wander; only lifting it stops.
+  if (p->touch_walking) {
+    if (released) {
+      p->contact = false;
+      touch_stop(p);
+    }
+    return;
+  }
+  // A swipe turns. It never walks, however slowly the finger sets off.
   if (ax >= SWIPE || ay >= SWIPE) {
     game_face(&p->game, ax >= ay ? (dx < 0 ? WEST : EAST) : (dy < 0 ? NORTH : SOUTH));
     p->contact = false;
-  } else if (released) {
-    p->contact = false;
-    if (ax <= TAP && ay <= TAP) play_shoot(p);
+    p->touch_wait = 0;
+    return;
   }
+  bool still = ax <= TAP && ay <= TAP;
+  if (released) {
+    p->contact = false;
+    // Lifted before the wait was up: a tap, which is one half-step.
+    if (p->touch_wait && still) {
+      game_walk(&p->game, true);
+      game_walk(&p->game, false);
+      resolve(p);
+    }
+    p->touch_wait = 0;
+  } else if (!still) p->touch_wait = 0;
 }
 
 void play_tick(Play *p) {
@@ -231,6 +263,10 @@ void play_tick(Play *p) {
   if (p->spin && !--p->spin) {
     turn_right(p);
     p->spin = TURN_SPIN;
+  }
+  if (p->touch_wait && !--p->touch_wait && p->contact) {
+    p->touch_walking = true;
+    game_walk(&p->game, true);
   }
   game_tick(&p->game);
   resolve(p);

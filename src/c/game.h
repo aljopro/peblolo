@@ -4,12 +4,17 @@
 
 // Positions are top-left corners in half tiles. Actors occupy 2 x 2 units.
 enum { SIDE = 11, MAX_MOBS = 12, MAX_BLOCKS = 12, MAX_BOLTS = 16, HZ = 20 };
+// How long a fire-breather must keep you in sight before it fires.
+enum { FIRE_WARNING = 3 * HZ };
+// A fireball moves half a tile every FIREBALL_TICKS. Walking takes three, so
+// it gains on a walker slowly. Magic shots and swords move every tick.
+enum { FIREBALL_TICKS = 2 };
 // A half-step takes STEP ticks. While a button stays down, the one it starts
 // with stretches to FIRST_STEP, so a quick press moves only that far and a held
 // one flows straight on into the next.
 enum { STEP = 3, FIRST_STEP = HZ / 4 };
 typedef enum { NORTH, EAST, SOUTH, WEST } Dir;
-typedef enum { BRIDGE, HAMMER, TURN, TOOLS } Tool;
+typedef enum { BRIDGE, HAMMER, TURN, SHOT, TOOLS } Tool;
 typedef enum { ACTIVE, LOST, ESCAPED } Outcome;
 typedef struct { int8_t x, y; } Pos;
 
@@ -39,6 +44,7 @@ typedef struct {
   Form form;
   uint16_t timer; // Elapsed charge, remaining egg life or return delay, in ticks
   uint8_t cooldown;
+  uint8_t stride; // Ticks the step in progress lasts, for drawing it; 0 at rest.
 } Mob;
 typedef struct { Pos pos; Dir dir; bool hostile, live, sword; } Bolt;
 typedef struct {

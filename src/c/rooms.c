@@ -71,14 +71,14 @@ const Room rooms[] = {
   },
   {
     .name = "Shellshore",
-    .hint = "Tap to turn the dragon into an egg. Push east and keep walking to raft.",
+    .hint = "Shoot the snake into an egg. Push east and keep walking to raft.",
     .rows = {
       "###########",
       "#..T~~~.T.#",
       "#T..+~~...#",
       "#..TT~~.V.#",
       "#.+.#~~T..#",
-      "#.*.S~~.o+#",
+      "#.*.K~~.o+#",
       "#.@T#~~...#",
       "#T...~~T.+#",
       "#..+~~~.E.#",

@@ -18,7 +18,7 @@
 #define BODY  FONT_KEY_GOTHIC_18_BOLD
 #define HEAD  FONT_KEY_GOTHIC_24_BOLD
 
-enum { SAVE_KEY = 1, MUSIC_OFF_KEY = 2, RECORD_BASE = 100 };
+enum { SAVE_KEY = 1, MUSIC_OFF_KEY = 2, DEATHS_KEY = 3, RECORD_BASE = 100 };
 static RoomRecord record;
 static int record_room = -1;
 static bool record_saved;
@@ -28,6 +28,7 @@ static AppTimer *timer;
 static Play play;
 static uint32_t saved;
 static bool saved_music_off;
+static uint8_t saved_deaths[ROOM_SLOTS];
 static bool touch;
 
 static void rect(GContext *ctx, GColor color, int x, int y, int w, int h) {
@@ -120,25 +121,50 @@ static void guide(GContext *ctx) {
   rect(ctx, PEACH, 28, 49, 144, 1);
   label(ctx, rooms[play.room].hint, SMALL, WHITE, 52, 64);
   rect(ctx, BROWN, 28, 118, 144, 1);
-  label(ctx, touch ? "Swipe: face  Tap: shoot\nUp: use  2x: cycle\nDown: turn  Hold: spin" :
-                     "Select: walk  Hold Up: fire\nUp: use  2x: cycle\nDown: turn  Hold: spin",
+  label(ctx, touch ? "Swipe: face  Hold: walk\nUp: use  2x: cycle\nDown: turn  Hold: spin" :
+                     "Select: walk\nUp: use  2x: cycle\nDown: turn  Hold: spin",
         SMALL, CYAN, 121, 48);
   frame_button(ctx, "Resume");
 }
 
 static void stats(GContext *ctx, uint32_t ms, uint32_t steps, int y) {
   char line[44];
-  snprintf(line, sizeof line, "%02u:%02u    %u steps",
-           (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60), (unsigned)steps);
+  snprintf(line, sizeof line, "%02u:%02u  %u steps  try %u",
+           (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60), (unsigned)steps, play_try(&play));
   label(ctx, line, SMALL, WHITE, y, 18);
 }
 
-static void bests(GContext *ctx, int y) {
-  char line[44];
-  snprintf(line, sizeof line, "Fastest: %02u:%02u\nFewest steps: %u",
-           (unsigned)(record.fastest_ms / 60000), (unsigned)(record.fastest_ms / 1000 % 60),
-           (unsigned)record.fewest_steps);
-  label(ctx, line, SMALL, CYAN, y, 34);
+static void cell(GContext *ctx, const char *s, GColor color, int x, int y, int w) {
+  label_box(ctx, s, SMALL, color, x, y, w, 18, GTextAlignmentRight);
+}
+
+static void time_cell(GContext *ctx, uint32_t ms, int x, int y, int w) {
+  char text[12];
+  snprintf(text, sizeof text, "%02u:%02u", (unsigned)(ms / 60000), (unsigned)(ms / 1000 % 60));
+  cell(ctx, text, WHITE, x, y, w);
+}
+
+// Records saved before tries were counted have none to show.
+static void count_cell(GContext *ctx, uint32_t n, int x, int y, int w) {
+  char text[12] = "-";
+  if (n) snprintf(text, sizeof text, "%u", (unsigned)n);
+  cell(ctx, text, WHITE, x, y, w);
+}
+
+// The last clear beside the best of each, in 68 pixels.
+static void record_table(GContext *ctx, int y) {
+  static const char *const names[] = {"Time", "Steps", "Tries"};
+  cell(ctx, "Last", PINK, 82, y, 40);
+  cell(ctx, "Best", PINK, 128, y, 40);
+  for (int i = 0; i < 3; ++i) {
+    label_box(ctx, names[i], SMALL, CYAN, 34, y + 17 * (i + 1), 48, 18, GTextAlignmentLeft);
+  }
+  time_cell(ctx, record.last_ms, 82, y + 17, 40);
+  time_cell(ctx, record.fastest_ms, 128, y + 17, 40);
+  count_cell(ctx, record.last_steps, 82, y + 34, 40);
+  count_cell(ctx, record.fewest_steps, 128, y + 34, 40);
+  count_cell(ctx, record.last_tries, 82, y + 51, 40);
+  count_cell(ctx, record.fewest_tries, 128, y + 51, 40);
 }
 
 static void scores(GContext *ctx) {
@@ -152,9 +178,7 @@ static void scores(GContext *ctx) {
   label(ctx, rooms[play.room].name, BODY, CREAM, 59, 24);
   rect(ctx, PEACH, 28, 86, 144, 1);
   if (cleared && record.last_steps) {
-    label(ctx, "Last run", SMALL, PINK, 90, 18);
-    stats(ctx, record.last_ms, record.last_steps, 106);
-    bests(ctx, 130);
+    record_table(ctx, 95);
   } else {
     label(ctx, cleared ? "Replay to set a record" : "Not cleared yet", SMALL, CYAN, 116, 34);
   }
@@ -164,21 +188,20 @@ static void scores(GContext *ctx) {
 static void results(GContext *ctx) {
   bool final = play.screen == FINISHED;
   art_frame(ctx);
-  label(ctx, final ? "Castle clear!" : "Room clear!", HEAD, GOLD, 23, 30);
-  label(ctx, rooms[record_room].name, BODY, CREAM, 53, 24);
-  rect(ctx, PEACH, 28, 81, 144, 1);
-  stats(ctx, record.last_ms, record.last_steps, 85);
-  bests(ctx, 105);
-  rect(ctx, BROWN, 28, 143, 144, 1);
+  label(ctx, final ? "Castle clear!" : "Room clear!", HEAD, GOLD, 19, 30);
+  label(ctx, rooms[record_room].name, BODY, CREAM, 47, 24);
+  rect(ctx, PEACH, 28, 73, 144, 1);
+  record_table(ctx, 75);
+  rect(ctx, BROWN, 28, 146, 144, 1);
   label(ctx, !record_saved ? "Record not saved" : final ? "All chests claimed!" :
-             rooms[play.room].name, SMALL, record_saved ? CREAM : PINK, 149, 22);
+             rooms[play.room].name, SMALL, record_saved ? CREAM : PINK, 149, 18);
   frame_button(ctx, final ? "Return to title" : "Next room");
 }
 
 static void draw(Layer *layer, GContext *ctx) {
   (void)layer;
   if (play.screen == PLAYING) {
-    art_game(ctx, &play.game, play.room, play.lives);
+    art_game(ctx, &play.game, play.room, (int)play_try(&play));
     if (play.notice_left) {
       rect(ctx, BLACK, 0, 200, 200, 28);
       rect(ctx, PEACH, 0, 200, 200, 1);
@@ -200,7 +223,7 @@ static void draw(Layer *layer, GContext *ctx) {
     music_icon(ctx, 180, 6, !play.music_off);
   } else if (play.screen == PAUSED) {
     static const char *const choices[] = {
-      "Resume", "Hint & controls", "Cycle power", "Restart (-1 life)", "Music: On",
+      "Resume", "Hint & controls", "Cycle power", "Restart room", "Music: On",
       "Room select"
     };
     art_frame(ctx);
@@ -229,10 +252,10 @@ static void draw(Layer *layer, GContext *ctx) {
     results(ctx);
   } else {
     art_title(ctx);
-    label_box(ctx, play.lives ? "Life lost" : "Game over", HEAD, GOLD, 4, 160, 192, 26, GTextAlignmentCenter);
-    snprintf(line, sizeof line, "%d %s left", play.lives, play.lives == 1 ? "life" : "lives");
-    label_box(ctx, play.lives ? line : "Rooms stay unlocked.", SMALL, CREAM, 4, 183, 192, 15, GTextAlignmentCenter);
-    button(ctx, play.lives ? "Try again" : "Return to title", 22, 198, 156, 25);
+    label_box(ctx, "Oh no!", HEAD, GOLD, 4, 154, 192, 26, GTextAlignmentCenter);
+    snprintf(line, sizeof line, "Next up: try %u", play_try(&play));
+    label_box(ctx, line, SMALL, CREAM, 4, 179, 192, 15, GTextAlignmentCenter);
+    button(ctx, "Try again", 22, 200, 156, 24);
   }
 }
 
@@ -245,7 +268,7 @@ static void tick(void *unused) {
   Game *g = &play.game;
   play_tick(&play);
   if (play.screen == PLAYING && !g->walking && !g->cooldown && !g->nmobs &&
-      !g->bridge_base && !play.notice_left && !play.spin) {
+      !g->bridge_base && !play.notice_left && !play.spin && !play.touch_wait) {
     bool flying = false;
     for (int i = 0; i < MAX_BOLTS; ++i) flying |= g->bolts[i].live;
     if (!flying) { layer_mark_dirty(canvas); return; }
@@ -256,7 +279,10 @@ static void tick(void *unused) {
 static void load_record(int room) {
   if (record_room == room) return;
   record_room = room;
-  if (persist_read_data(RECORD_BASE + room, &record, sizeof record) != sizeof record)
+  record = (RoomRecord){0};
+  int size = persist_read_data(RECORD_BASE + room, &record, sizeof record);
+  // Older records stop before the try counts, which then stay zero.
+  if (size != sizeof record && size != offsetof(RoomRecord, last_tries))
     record = (RoomRecord){0};
 }
 
@@ -279,6 +305,10 @@ static void refresh(void) {
     saved_music_off = play.music_off;
     persist_write_bool(MUSIC_OFF_KEY, saved_music_off);
     music_enable(!saved_music_off);
+  }
+  if (memcmp(saved_deaths, play.deaths, sizeof saved_deaths) &&
+      persist_write_data(DEATHS_KEY, play.deaths, sizeof play.deaths) == sizeof play.deaths) {
+    memcpy(saved_deaths, play.deaths, sizeof saved_deaths);
   }
   uint32_t state = play_checkpoint(&play);
   if (saved != state && persist_write_int(SAVE_KEY, state) > 0) saved = state;
@@ -330,12 +360,6 @@ static void vertical(ClickRecognizerRef ref, void *ctx) {
   refresh();
 }
 
-static void long_press(ClickRecognizerRef ref, void *ctx) {
-  (void)ref; (void)ctx;
-  play_shoot(&play);
-  refresh();
-}
-
 static void mute(ClickRecognizerRef ref, void *ctx) {
   (void)ref; (void)ctx;
   play_mute(&play);
@@ -368,7 +392,6 @@ static void configure(void *context) {
     window_raw_click_subscribe(BUTTON_ID_DOWN, down_pressed, down_released, NULL);
     // Let the SDK defer the single press so a double never spends a power.
     window_multi_click_subscribe(BUTTON_ID_UP, 2, 2, 230, true, vertical);
-    if (!touch) window_long_click_subscribe(BUTTON_ID_UP, 350, long_press, NULL);
   }
 }
 
@@ -383,6 +406,8 @@ static void focus(bool active) {
 int main(void) {
   saved = persist_read_int(SAVE_KEY);
   play_begin(&play, saved);
+  persist_read_data(DEATHS_KEY, play.deaths, sizeof play.deaths);
+  memcpy(saved_deaths, play.deaths, sizeof saved_deaths);
   play.music_off = saved_music_off = persist_read_bool(MUSIC_OFF_KEY);
   music_enable(!play.music_off);
   load_record(play.room);

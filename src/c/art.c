@@ -167,15 +167,19 @@ static const Sprite *hero_sprite(Dir dir, int pose) {
 }
 
 // Draws something part way through the half-step under way, not where it will end.
-static void glide(const Game *g, int *x, int *y) {
-  if (!g->cooldown) return;
-  int behind = 9 * g->cooldown / g->step_len;
-  switch (g->heading) {
+// Draws something part-way through a half-step: still `behind` pixels short of
+// where it now stands, having moved toward dir.
+static void lag(Dir dir, int behind, int *x, int *y) {
+  switch (dir) {
     case NORTH: *y += behind; break;
     case EAST:  *x -= behind; break;
     case SOUTH: *y -= behind; break;
     case WEST:  *x += behind; break;
   }
+}
+
+static void glide(const Game *g, int *x, int *y) {
+  if (g->cooldown) lag(g->heading, 9 * g->cooldown / g->step_len, x, y);
 }
 
 static const Sprite *sentry_sprite(Dir dir) {
@@ -403,7 +407,7 @@ void art_title(GContext *ctx) {
   graphics_release_frame_buffer(ctx, fb);
 }
 
-void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
+void art_game(GContext *ctx, const Game *g, int room_index, int try_number) {
   GBitmap *fb = graphics_capture_frame_buffer(ctx);
   if (fb) {
     fb_rect(fb, 0, 0, SCREEN_W, SCREEN_H, ARGB_BLACK);
@@ -512,6 +516,7 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
       int y = FIELD_Y + m->pos.y * 9;
       if (g->dragging && m->form == SHELL && m->pos.x == g->dragged.x && m->pos.y == g->dragged.y)
         glide(g, &x, &y);
+      if (m->form == AWAKE && m->stride) lag(m->dir, 9 * m->cooldown / m->stride, &x, &y);
       if (m->form == ASLEEP) {
         fb_blit(fb, x, y, &SPR_LEEPER_SLEEP);
       } else if (m->form == SHELL) {
@@ -536,7 +541,7 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
         }
         fb_blit(fb, x, y, sp);
         if ((m->kind == 'S' || m->kind == 'G') && m->timer) {
-          int max_t = m->kind == 'G' ? 6 : HZ;
+          int max_t = m->kind == 'G' ? 6 : FIRE_WARNING;
           int cw = 1 + (m->timer * 14) / max_t;
           fb_rect(fb, x + 2, y, cw, 2, m->kind == 'G' ? ARGB_CYAN : ARGB_ORANGE);
         }
@@ -549,6 +554,11 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
       if (!b->live) continue;
       int x = FIELD_X + b->pos.x * 9;
       int y = FIELD_Y + b->pos.y * 9;
+      // On the tick a fireball moves, draw it halfway there so it glides.
+      if (b->hostile && !b->sword && !(g->tick % FIREBALL_TICKS)) {
+        x -= b->dir == EAST ? 4 : b->dir == WEST ? -4 : 0;
+        y -= b->dir == SOUTH ? 4 : b->dir == NORTH ? -4 : 0;
+      }
       if (b->sword) fb_blit(fb, x, y, sword_sprite(b->dir));
       else fb_blit(fb, x, y, b->hostile ? &SPR_BOLT_HOSTILE : &SPR_BOLT_HERO);
     }
@@ -569,7 +579,8 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
     fb_blit(fb, 96, 208, &SPR_ICON_SHOT);
 
     if (g->tools && !g->lit && !game_ready(g)) {
-      const Sprite *ti = g->selected == BRIDGE ? &SPR_ICON_BRIDGE :
+      const Sprite *ti = g->selected == SHOT ? &SPR_ICON_SHOT :
+                         g->selected == BRIDGE ? &SPR_ICON_BRIDGE :
                          g->selected == HAMMER ? &SPR_ICON_HAMMER : &SPR_ICON_TURN;
       fb_blit(fb, 138, 208, ti);
     }
@@ -582,8 +593,8 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
   snprintf(text, sizeof text, "%02d", room_index + 1);
   hud_text(ctx, text, 3, 205, 22, ARGB_GOLD, GTextAlignmentLeft);
 
-  snprintf(text, sizeof text, "%d", lives);
-  hud_text(ctx, text, 40, 205, 14, ARGB_WHITE, GTextAlignmentLeft);
+  snprintf(text, sizeof text, "%d", try_number);
+  hud_text(ctx, text, 40, 205, 17, ARGB_WHITE, GTextAlignmentLeft);
 
   snprintf(text, sizeof text, "%u/%u", (unsigned)g->stars, (unsigned)g->total);
   hud_text(ctx, text, 68, 205, 28, ARGB_WHITE, GTextAlignmentLeft);
@@ -598,7 +609,7 @@ void art_game(GContext *ctx, const Game *g, int room_index, int lives) {
   } else if (game_ready(g)) {
     hud_text(ctx, "CHEST", 136, 205, 59, ARGB_GOLD, GTextAlignmentCenter);
   } else if (g->tools) {
-    static const char *const short_names[TOOLS] = {"BRDG", "HMR", "ARW"};
+    static const char *const short_names[TOOLS] = {"BRDG", "HMR", "ARW", "SHOT"};
     hud_text(ctx, short_names[g->selected], 151, 205, 43, ARGB_WHITE, GTextAlignmentCenter);
   } else if (g->powered < g->relays) {
     hud_text(ctx, "RELAY", 136, 205, 59, ARGB_CYAN, GTextAlignmentCenter);

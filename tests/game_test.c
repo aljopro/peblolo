@@ -48,8 +48,8 @@ static void input(void) {
   play_drag(&p, 74, 140, true);
   for (int i=0; i<8; ++i) play_tick(&p);
   assert(p.game.hero.x == 5 && p.game.hero.y == 8 && p.game.shots == 2);
-  play_down(&p, 51, 90);
-  play_drag(&p, 53, 88, true);
+  assert(p.game.selected == SHOT);
+  play_vertical(&p, true, false);
   assert(p.game.shots == 1 && p.game.bolts[0].dir == NORTH);
   play_select(&p, false);
   for (int i=0; i<6; ++i) play_tick(&p);
@@ -68,6 +68,40 @@ static void input(void) {
   play_down(&p, 70, 10);
   play_drag(&p, 20, 14, true);
   assert(p.game.facing == WEST);
+}
+
+static void touch_walk(void) {
+  Play p = {.screen = PLAYING};
+  p.game = inlet("#.@.......#");
+  // A tap is one half-step and never shoots.
+  p.game.shots = 2;
+  p.game.tools = 1 << SHOT;
+  p.game.selected = SHOT;
+  play_down(&p, 100, 100);
+  play_drag(&p, 101, 101, true);
+  for (int i=0; i<20; ++i) play_tick(&p);
+  assert(p.game.hero.x == 5 && p.game.shots == 2);
+  // A resting finger walks until it lifts, even if it wanders.
+  play_down(&p, 100, 100);
+  for (int i=0; i<20; ++i) play_tick(&p);
+  assert(p.game.walking && p.game.hero.x >= 9);
+  play_drag(&p, 40, 100, false);
+  assert(p.game.walking && p.game.facing == EAST);
+  play_drag(&p, 40, 100, true);
+  int x = p.game.hero.x;
+  for (int i=0; i<20; ++i) play_tick(&p);
+  assert(!p.game.walking && p.game.hero.x == x);
+  // A slow swipe turns without stepping.
+  play_down(&p, 100, 100);
+  play_drag(&p, 100, 88, false);
+  for (int i=0; i<10; ++i) play_tick(&p);
+  play_drag(&p, 100, 70, true);
+  assert(p.game.facing == NORTH && p.game.hero.x == x && p.game.hero.y == 10);
+  // The last shot takes the tool away and hands over to the next one.
+  p.game.tools |= 1 << HAMMER;
+  play_vertical(&p, true, false);
+  play_vertical(&p, true, false);
+  assert(!p.game.shots && p.game.tools == (1 << HAMMER) && p.game.selected == HAMMER);
 }
 
 static void buttons(void) {
@@ -153,22 +187,36 @@ static void terrain(void) {
 }
 
 static void combat(void) {
-  Game g = inlet("#.@T...S..#");
+  // A walking enemy records how long its step lasts, so it can be drawn gliding.
+  Game g = inlet("#.@.#H..#.#");
+  ticks(&g, HZ);
+  assert(g.mobs[0].stride && g.mobs[0].stride == g.mobs[0].cooldown);
+  ticks(&g, 1);
+  assert(g.mobs[0].stride == g.mobs[0].cooldown + 1);
+  g = inlet("#.@.#H#...#"); // Walled in: it never steps, so it never glides.
+  ticks(&g, 3 * HZ);
+  assert(!g.mobs[0].stride);
+
+  g = inlet("#.@T...S..#");
   stride(&g, EAST);
   assert(g.hero.x == 4);
-  ticks(&g, 35);
-  assert(g.outcome == ACTIVE && g.mobs[0].timer);
-  ticks(&g, 20);
+  ticks(&g, FIRE_WARNING - 10);
+  assert(g.outcome == ACTIVE && g.mobs[0].timer && !g.bolts[0].live);
+  ticks(&g, FIRE_WARNING);
   assert(g.outcome == LOST);
   g = inlet("#.@R...S..#");
-  ticks(&g, 80);
+  ticks(&g, HZ + 2*FIRE_WARNING);
   assert(g.outcome == ACTIVE && g.hero.x == 4);
   g = inlet("#.@.B..S..#");
-  ticks(&g, 80);
+  ticks(&g, HZ + 2*FIRE_WARNING);
   assert(g.outcome == ACTIVE);
   g = inlet("#.@...S...#");
-  ticks(&g, 40);
+  ticks(&g, HZ + FIRE_WARNING); // A mob first waits a second.
   assert(g.bolts[0].live);
+  // A fireball covers half a tile every FIREBALL_TICKS, a little ahead of walking.
+  int from = g.bolts[0].pos.x;
+  ticks(&g, 2 * FIREBALL_TICKS);
+  assert(from - g.bolts[0].pos.x == 2);
   g.nblocks = 1;
   g.blocks[0] = (Pos){8,10};
   ticks(&g, 15);
@@ -243,21 +291,42 @@ static void progress(void) {
   Play p;
   play_begin(&p, 0);
   play_select(&p, true);
-  for (int i=2; i>=0; --i) {
+  // Every death or restart is another try, with no limit that ends the game.
+  for (int i=2; i<=5; ++i) {
     play_back(&p);
     for (int j=0; j<3; ++j) play_vertical(&p, false, false);
     play_select(&p, true);
-    assert(p.lives == i && p.room == 0);
+    assert(p.screen == PLAYING && play_try(&p) == (unsigned)i && p.room == 0);
   }
-  assert(p.screen == OUT_OF_LIGHT);
-  play_select(&p, true);
-  assert(p.screen == HARBOR && p.lives == 3);
-  play_select(&p, true);
   p.game = inlet("#.@..C....#");
   for (int i=0; i<120; ++i) play_tick(&p);
-  assert(p.screen == RETRY && p.lives == 2);
+  assert(p.screen == RETRY && play_try(&p) == 6);
   play_select(&p, true);
-  assert(p.game.outcome == ACTIVE && !p.game.stars && p.lives == 2);
+  assert(p.game.outcome == ACTIVE && !p.game.stars && play_try(&p) == 6);
+  // Clearing the room records the tries it took and starts the count over.
+  Room exit_lane = field;
+  exit_lane.rows[1] = exit_lane.rows[2] = "#.........#";
+  exit_lane.rows[5] = "#.@oVE....#";
+  assert(game_load(&p.game, &exit_lane));
+  stride(&p.game, EAST); stride(&p.game, EAST); stride(&p.game, EAST);
+  play_tick(&p);
+  assert(p.screen == ARRIVAL && p.took == 6 && !p.deaths[0]);
+  RoomRecord r = {0};
+  play_record(&p, &r);
+  assert(r.last_tries == 6 && r.fewest_tries == 6);
+  p.took = 2;
+  play_record(&p, &r);
+  p.took = 9;
+  play_record(&p, &r);
+  assert(r.last_tries == 9 && r.fewest_tries == 2);
+  // The count stops where it would no longer fit the status bar.
+  play_begin(&p, 0);
+  assert(room_count <= ROOM_SLOTS);
+  p.deaths[0] = MAX_TRIES - 1;
+  play_select(&p, true);
+  p.game.outcome = LOST;
+  play_tick(&p);
+  assert(p.screen == RETRY && play_try(&p) == MAX_TRIES);
   room.rows[5] = "#.@oVB.PE.#";
   assert(game_load(&g, &room));
   stride(&g, EAST); stride(&g, EAST);
@@ -359,7 +428,7 @@ static void campaign(void) {
     play_tick(&p);
     Play saved;
     play_begin(&saved, play_checkpoint(&p));
-    assert(saved.unlocked == p.room && saved.room == p.room && saved.lives == 3);
+    assert(saved.unlocked == p.room && saved.room == p.room && p.took == 1);
     assert(saved.completed == (i+1 == room_count));
     assert(play_cleared(&saved, i));
     if (!saved.completed) assert(!play_cleared(&saved, i+1));
@@ -570,8 +639,9 @@ static void touch_menus(void) {
 int main(void) {
   music_setting();
   touch_menus();
+  touch_walk();
   theme(); buttons(); records();
   input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
-  puts("Input, buttons, records, terrain, combat, tools, lives, saves, theme and all island routes passed.");
+  puts("Input, buttons, records, terrain, combat, tools, tries, saves, theme and all island routes passed.");
   return 0;
 }
