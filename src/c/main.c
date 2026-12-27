@@ -52,14 +52,71 @@ static void button(GContext *ctx, const char *s, int x, int y, int w, int h) {
   label_box(ctx, s, BODY, WHITE, x + 2, y + (h - 24) / 2, w - 4, 24, GTextAlignmentCenter);
 }
 
+// The note's head, stem and flag, at an offset from its top-left corner.
+static void note_shape(GContext *ctx, GColor color, int x, int y) {
+  graphics_context_set_fill_color(ctx, color);
+  graphics_fill_circle(ctx, GPoint(x + 5, y + 12), 3);
+  rect(ctx, color, x + 7, y + 1, 2, 12);
+  rect(ctx, color, x + 9, y + 2, 3, 3);
+  rect(ctx, color, x + 11, y + 5, 2, 3);
+}
+
+// A music note beside the Up button, struck through when the music is off.
+static void music_icon(GContext *ctx, int x, int y, bool on) {
+  note_shape(ctx, BLACK, x + 2, y + 2); // Shadowed like the title, to read on sky.
+  note_shape(ctx, on ? WHITE : GColorFromHEX(0x555555), x, y);
+  if (!on) {
+    graphics_context_set_stroke_color(ctx, MAGENTA);
+    graphics_context_set_stroke_width(ctx, 3);
+    graphics_draw_line(ctx, GPoint(x + 1, y + 1), GPoint(x + 14, y + 15));
+    graphics_context_set_stroke_width(ctx, 1);
+  }
+}
+
+// Marks a cleared room. Eleven pixels square.
+static void star(GContext *ctx, int x, int y) {
+  static const uint16_t rows[11] = {0x020, 0x020, 0x070, 0x070, 0x7FF, 0x3FE,
+                                    0x1FC, 0x1FC, 0x3DE, 0x38E, 0x202};
+  for (int r = 0; r < 11; ++r) {
+    for (int c = 0; c < 11; ++c) {
+      if (rows[r] & (0x400 >> c)) rect(ctx, GOLD, x + c, y + r, 1, 1);
+    }
+  }
+}
+
+// A trophy beside the Down button, which opens the scores.
+static void trophy(GContext *ctx, int x, int y) {
+  rect(ctx, GOLD, x + 3, y, 9, 6);       // Cup.
+  rect(ctx, GOLD, x + 5, y + 6, 5, 2);
+  rect(ctx, GOLD, x + 1, y + 1, 2, 1);   // Handles.
+  rect(ctx, GOLD, x + 1, y + 2, 1, 3);
+  rect(ctx, GOLD, x + 2, y + 4, 1, 1);
+  rect(ctx, GOLD, x + 12, y + 1, 2, 1);
+  rect(ctx, GOLD, x + 13, y + 2, 1, 3);
+  rect(ctx, GOLD, x + 12, y + 4, 1, 1);
+  rect(ctx, PEACH, x + 6, y + 8, 3, 3);  // Stem and base.
+  rect(ctx, PEACH, x + 3, y + 11, 9, 3);
+}
+
+// A centered line, with a star after it for a cleared room.
+static void starred(GContext *ctx, const char *s, const char *font, GColor color,
+                    int y, int h, bool cleared) {
+  label_box(ctx, s, font, color, 4, y, 192, h, GTextAlignmentCenter);
+  if (!cleared) return;
+  GSize size = graphics_text_layout_get_content_size(
+      s, fonts_get_system_font(font), GRect(0, 0, 192, h),
+      GTextOverflowModeWordWrap, GTextAlignmentCenter);
+  star(ctx, 100 + size.w / 2 + 4, y + 4);
+}
+
 static void guide(GContext *ctx) {
   art_frame(ctx);
   label(ctx, rooms[play.room].name, BODY, GOLD, 22, 26);
   rect(ctx, PEACH, 28, 49, 144, 1);
   label(ctx, rooms[play.room].hint, SMALL, WHITE, 54, 72);
   rect(ctx, BROWN, 28, 128, 144, 1);
-  label(ctx, touch ? "Swipe: face  Tap: shoot\nUp: use  2x: cycle\nDown: right  2x: left" :
-                     "Select: walk  Hold Up: fire\nUp: use  2x: cycle\nDown: right  2x: left",
+  label(ctx, touch ? "Swipe: face  Tap: shoot\nUp: use  2x: cycle\nDown: turn  Hold: spin" :
+                     "Select: walk  Hold Up: fire\nUp: use  2x: cycle\nDown: turn  Hold: spin",
         SMALL, CYAN, 130, 48);
   button(ctx, "Resume", 30, 181, 140, 26);
 }
@@ -77,6 +134,26 @@ static void bests(GContext *ctx, int y) {
            (unsigned)(record.fastest_ms / 60000), (unsigned)(record.fastest_ms / 1000 % 60),
            (unsigned)record.fewest_steps);
   label(ctx, line, SMALL, CYAN, y, 34);
+}
+
+static void scores(GContext *ctx) {
+  bool cleared = play_cleared(&play, play.room);
+  char line[44];
+  art_frame(ctx);
+  label(ctx, "SCORES", BODY, PINK, 22, 24);
+  snprintf(line, sizeof line, "%s ROOM %02d / %02d %s", play.unlocked ? "<" : "",
+           play.room + 1, room_count, play.unlocked ? ">" : "");
+  starred(ctx, line, SMALL, cleared ? GOLD : CYAN, 46, 16, cleared);
+  label(ctx, rooms[play.room].name, BODY, CREAM, 62, 24);
+  rect(ctx, PEACH, 28, 90, 144, 1);
+  if (cleared && record.last_steps) {
+    label(ctx, "Last run", SMALL, PINK, 97, 18);
+    stats(ctx, record.last_ms, record.last_steps, 114);
+    bests(ctx, 140);
+  } else {
+    label(ctx, cleared ? "Replay to set a record" : "Not cleared yet", SMALL, CYAN, 122, 34);
+  }
+  button(ctx, "Back", 30, 181, 140, 26);
 }
 
 static void results(GContext *ctx) {
@@ -107,21 +184,15 @@ static void draw(Layer *layer, GContext *ctx) {
 
   char line[44];
   if (play.screen == HARBOR) {
-    art_title(ctx);
     bool cleared = play_cleared(&play, play.room);
-    int top = cleared ? 109 : 161;
-    if (cleared) rect(ctx, BLACK, 0, 105, 200, 92);
-    snprintf(line, sizeof line, "%s ROOM %02d / %02d%s %s", play.unlocked ? "<" : "",
-             play.room + 1, room_count, cleared ? "  CLEARED" : "", play.unlocked ? ">" : "");
-    label_box(ctx, line, SMALL, cleared ? GOLD : CYAN, 4, top, 192, 16, GTextAlignmentCenter);
-    label_box(ctx, rooms[play.room].name, BODY, CREAM, 4, top+14, 192, 22, GTextAlignmentCenter);
-    if (cleared) {
-      if (record.last_steps) {
-        stats(ctx, record.last_ms, record.last_steps, 144);
-        bests(ctx, 162);
-      } else label(ctx, "Replay to set a record", SMALL, CYAN, 157, 20);
-    }
-    button(ctx, cleared ? "Select to replay" : "Select to play", 22, 197, 156, 26);
+    art_title(ctx);
+    snprintf(line, sizeof line, "%s ROOM %02d / %02d %s", play.unlocked ? "<" : "",
+             play.room + 1, room_count, play.unlocked ? ">" : "");
+    starred(ctx, line, SMALL, cleared ? GOLD : CYAN, 161, 16, cleared);
+    label_box(ctx, rooms[play.room].name, BODY, CREAM, 4, 173, 192, 22, GTextAlignmentCenter);
+    button(ctx, cleared ? "Select to replay" : "Select to play", 30, 197, 140, 26);
+    trophy(ctx, 178, 203);
+    music_icon(ctx, 180, 6, !play.music_off);
   } else if (play.screen == PAUSED) {
     static const char *const choices[] = {
       "Resume", "Hint & controls", "Cycle power", "Restart (-1 life)", "Music: On",
@@ -133,7 +204,7 @@ static void draw(Layer *layer, GContext *ctx) {
     rect(ctx, PEACH, 28, 62, 144, 1);
     for (int i = 0; i < CHOICES; ++i) {
       bool chosen = play.choice == (Choice)i;
-      int y = 67 + i * 23;
+      int y = MENU_TOP + i * MENU_ROW;
       const char *text = i == MUSIC && play.music_off ? "Music: Off" : choices[i];
       if (chosen) {
         rect(ctx, WHITE, 26, y, 148, 22);
@@ -145,6 +216,8 @@ static void draw(Layer *layer, GContext *ctx) {
       }
     }
     rect(ctx, BROWN, 28, 207, 144, 1);
+  } else if (play.screen == SCORES) {
+    scores(ctx);
   } else if (play.screen == GUIDE) {
     guide(ctx);
   } else if (play.screen == ARRIVAL || play.screen == FINISHED) {
@@ -167,7 +240,7 @@ static void tick(void *unused) {
   Game *g = &play.game;
   play_tick(&play);
   if (play.screen == PLAYING && !g->walking && !g->cooldown && !g->nmobs &&
-      !g->bridge_base && !play.notice_left) {
+      !g->bridge_base && !play.notice_left && !play.spin) {
     bool flying = false;
     for (int i = 0; i < MAX_BOLTS; ++i) flying |= g->bolts[i].live;
     if (!flying) { layer_mark_dirty(canvas); return; }
@@ -183,7 +256,7 @@ static void load_record(int room) {
 }
 
 static void refresh(void) {
-  if (play.screen == HARBOR) load_record(play.room);
+  if (play.screen == HARBOR || play.screen == SCORES) load_record(play.room);
   if (gameplay_buttons != (play.screen == PLAYING)) {
     time_t seconds;
     uint16_t ms = time_ms(&seconds, NULL);
@@ -215,12 +288,10 @@ static void refresh(void) {
 
 static void touched(const TouchEvent *event, void *context) {
   (void)context;
-  if (play.screen != PLAYING || event->non_navigational) return;
+  if (event->non_navigational) return;
   if (event->type == TouchEvent_Touchdown) play_down(&play, event->x, event->y);
-  else {
-    play_drag(&play, event->x, event->y, event->type == TouchEvent_Liftoff);
-    refresh();
-  }
+  else play_drag(&play, event->x, event->y, event->type == TouchEvent_Liftoff);
+  refresh();
 }
 
 static void select_pressed(ClickRecognizerRef ref, void *ctx) {
@@ -232,6 +303,18 @@ static void select_pressed(ClickRecognizerRef ref, void *ctx) {
 static void select_released(ClickRecognizerRef ref, void *ctx) {
   (void)ref; (void)ctx;
   play_select(&play, false);
+  refresh();
+}
+
+static void down_pressed(ClickRecognizerRef ref, void *ctx) {
+  (void)ref; (void)ctx;
+  play_turn(&play, true);
+  refresh();
+}
+
+static void down_released(ClickRecognizerRef ref, void *ctx) {
+  (void)ref; (void)ctx;
+  play_turn(&play, false);
   refresh();
 }
 
@@ -248,6 +331,18 @@ static void long_press(ClickRecognizerRef ref, void *ctx) {
   refresh();
 }
 
+static void mute(ClickRecognizerRef ref, void *ctx) {
+  (void)ref; (void)ctx;
+  play_mute(&play);
+  refresh();
+}
+
+static void show_scores(ClickRecognizerRef ref, void *ctx) {
+  (void)ref; (void)ctx;
+  play_scores(&play);
+  refresh();
+}
+
 static void back(ClickRecognizerRef ref, void *ctx) {
   (void)ref; (void)ctx;
   if (play.screen == HARBOR) { window_stack_pop(true); return; }
@@ -260,11 +355,14 @@ static void configure(void *context) {
   window_raw_click_subscribe(BUTTON_ID_SELECT, select_pressed, select_released, NULL);
   window_single_click_subscribe(BUTTON_ID_BACK, back);
   window_single_click_subscribe(BUTTON_ID_UP, vertical);
-  window_single_click_subscribe(BUTTON_ID_DOWN, vertical);
-  if (gameplay_buttons) {
+  if (!gameplay_buttons) {
+    window_single_click_subscribe(BUTTON_ID_DOWN, vertical);
+    window_long_click_subscribe(BUTTON_ID_UP, 500, mute, NULL);
+    window_long_click_subscribe(BUTTON_ID_DOWN, 500, show_scores, NULL);
+  } else {
+    window_raw_click_subscribe(BUTTON_ID_DOWN, down_pressed, down_released, NULL);
     // Let the SDK defer the single press so a double never spends a power.
     window_multi_click_subscribe(BUTTON_ID_UP, 2, 2, 230, true, vertical);
-    window_multi_click_subscribe(BUTTON_ID_DOWN, 2, 2, 230, true, vertical);
     if (!touch) window_long_click_subscribe(BUTTON_ID_UP, 350, long_press, NULL);
   }
 }

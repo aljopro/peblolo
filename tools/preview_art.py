@@ -738,21 +738,21 @@ def build_title_screen(
 
     # Fluffy NES white clouds behind the lower half of the logo (more sky above!)
     clouds = [
-        (-8, 28, 52, 62),
-        (22, 22, 86, 62),
-        (72, 20, 146, 62),
-        (134, 24, 188, 62),
-        (168, 30, 214, 66),
-        (-10, 48, 210, 108),
+        (-14, 36, 50, 76),
+        (24, 29, 84, 65),
+        (74, 27, 144, 65),
+        (135, 31, 187, 65),
+        (170, 37, 212, 71),
+        (-8, 52, 208, 108),
     ]
     for box in clouds:
         d.ellipse(box, fill=(255, 255, 255, 255))
 
     # Small subtitle banner sitting cleanly in the blue sky above the clouds
-    draw_pixel_text(scr, "ADVENTURES OF", 0, 10, (255, 255, 255, 255), scale=2, align="center", box_w=SCREEN_W, shadow=(0, 0, 0, 255))
+    draw_pixel_text(scr, "ADVENTURES OF", 0, 8, (255, 255, 255, 255), scale=2, align="center", box_w=SCREEN_W, shadow=(0, 0, 0, 255))
 
     # Chunky peach-orange PEBLOLO logo with thick black outline
-    draw_title_logo(scr, "PEBLOLO", 14, 38, px_s=4)
+    draw_title_logo(scr, "PEBLOLO", 14, 47, px_s=4)
 
     # Sparkling NES water wave strip right under logo
     for col in range(0, SCREEN_W, 18):

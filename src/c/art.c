@@ -28,6 +28,10 @@ enum {
 #undef ARGB_GREEN
 #define ARGB_GREEN    0xDD  // #55FF55
 #define ARGB_CYAN     0xDF  // #55FFFF
+#define ARGB_GRASS    0xC4  // #005500
+#define ARGB_LEAF     0xC8  // #00AA00
+#define ARGB_STONE    0xEF  // #AAFFFF
+#define ARGB_SLATE    0xC6  // #0055AA
 
 #define GC(argb_val) ((GColor8){.argb = (argb_val)})
 
@@ -264,32 +268,95 @@ static const uint8_t logo_glyphs[7][7] = {
   {0x0E, 0x1F, 0x1B, 0x1B, 0x1B, 0x1F, 0x0E}, // O
 };
 
+// A sprite blown up to scale x scale blocks. A tint paints its whole shape one
+// color, for a drop shadow.
+static void fb_blit_scaled(GBitmap *fb, int dx, int dy, const Sprite *sp, int scale,
+                           uint8_t tint) {
+  int row_bytes = sp->w >> 1;
+  for (int sy = 0; sy < sp->h; ++sy) {
+    for (int sx = 0; sx < sp->w; ++sx) {
+      uint8_t pair = sp->px[sy * row_bytes + (sx >> 1)];
+      uint8_t i = (sx & 1) ? (uint8_t)(pair & 0x0F) : (uint8_t)(pair >> 4);
+      if (i) fb_rect(fb, dx + sx * scale, dy + sy * scale, scale, scale,
+                     tint ? tint : sp->pal[i]);
+    }
+  }
+}
+
+static void fb_grass(GBitmap *fb, int top, int bottom) {
+  static const uint8_t blade[12] = {1, 3, 2, 0, 2, 4, 1, 0, 3, 2, 1, 0};
+  fb_rect(fb, 0, top, SCREEN_W, bottom - top, ARGB_GRASS);
+  for (int x = 0; x < SCREEN_W; ++x) {
+    int h = blade[x % 12];
+    fb_rect(fb, x, top - h, 1, h, ARGB_GRASS);
+  }
+  for (int y = top; y < bottom - 1; y += 2) {
+    for (int x = (y * 5) % 9; x < SCREEN_W; x += 9) fb_rect(fb, x, y, 2, 1, ARGB_LEAF);
+  }
+}
+
+// One stone tower: lit from the left, with a pointed slate roof.
+static void fb_tower(GBitmap *fb, int x, int base, int w, int h) {
+  fb_rect(fb, x, base - h, w, h, ARGB_STONE);
+  fb_rect(fb, x + w - 3, base - h, 3, h, ARGB_SKY);
+  fb_rect(fb, x, base - h, 1, h, ARGB_SLATE);
+  fb_rect(fb, x + w - 1, base - h, 1, h, ARGB_SLATE);
+  fb_rect(fb, x + w / 2 - 1, base - h + 4, 2, 4, ARGB_SLATE); // Window slit.
+  for (int r = 0; r <= w / 2; ++r) {
+    fb_hline(fb, x + w / 2 - r - 1, base - h - w / 2 + r - 1, 2 * r + 2, ARGB_SLATE);
+  }
+}
+
+// A castle a long way off, 54 pixels wide, standing on the line y = base.
+static void fb_castle(GBitmap *fb, int x, int base) {
+  fb_tower(fb, x + 18, base, 18, 28); // Keep, behind the wall.
+  fb_rect(fb, x + 26, base - 46, 1, 9, ARGB_SLATE);
+  fb_rect(fb, x + 27, base - 46, 7, 4, ARGB_MAGENTA);
+  fb_rect(fb, x + 8, base - 14, 38, 14, ARGB_STONE);
+  for (int m = x + 9; m < x + 45; m += 6) fb_rect(fb, m, base - 17, 3, 3, ARGB_STONE);
+  fb_hline(fb, x + 8, base - 14, 38, ARGB_SLATE);
+  for (int row = 0; row < 2; ++row) {
+    for (int m = x + 12 + row * 4; m < x + 44; m += 8) {
+      fb_rect(fb, m, base - 10 + row * 5, 3, 1, ARGB_SLATE);
+    }
+  }
+  fb_tower(fb, x, base, 11, 24);
+  fb_tower(fb, x + 43, base, 11, 24);
+  fb_ellipse(fb, x + 27, base - 7, 4, 4, ARGB_SLATE); // Gate arch.
+  fb_rect(fb, x + 23, base - 7, 9, 7, ARGB_SLATE);
+}
+
 void art_title(GContext *ctx) {
   GBitmap *fb = graphics_capture_frame_buffer(ctx);
   if (!fb) return;
 
-  // Sky-blue upper backdrop + black lower info area
-  fb_rect(fb, 0, 0, SCREEN_W, 105, ARGB_SKY);
+  // Sky down to the horizon + black lower info area
+  fb_rect(fb, 0, 0, SCREEN_W, 159, ARGB_SKY);
   fb_rect(fb, 0, 159, SCREEN_W, SCREEN_H - 159, ARGB_BLACK);
 
   // Fluffy white NES clouds behind logo
-  fb_ellipse(fb, 18, 52, 34, 22, ARGB_WHITE);
-  fb_ellipse(fb, 54, 42, 32, 20, ARGB_WHITE);
-  fb_ellipse(fb, 109, 41, 37, 21, ARGB_WHITE);
-  fb_ellipse(fb, 161, 43, 27, 19, ARGB_WHITE);
-  fb_ellipse(fb, 191, 48, 23, 18, ARGB_WHITE);
-  fb_ellipse(fb, 100, 78, 110, 30, ARGB_WHITE);
+  fb_ellipse(fb, 18, 56, 32, 20, ARGB_WHITE);
+  fb_ellipse(fb, 54, 47, 30, 18, ARGB_WHITE);
+  fb_ellipse(fb, 109, 46, 35, 19, ARGB_WHITE);
+  fb_ellipse(fb, 161, 48, 26, 17, ARGB_WHITE);
+  fb_ellipse(fb, 191, 54, 21, 17, ARGB_WHITE);
+  fb_rect(fb, 0, 56, SCREEN_W, 20, ARGB_WHITE);
+  fb_ellipse(fb, 14, 74, 24, 11, ARGB_WHITE);
+  fb_ellipse(fb, 52, 77, 30, 11, ARGB_WHITE);
+  fb_ellipse(fb, 100, 79, 32, 11, ARGB_WHITE);
+  fb_ellipse(fb, 146, 77, 30, 11, ARGB_WHITE);
+  fb_ellipse(fb, 188, 73, 22, 12, ARGB_WHITE);
 
   // Subtitle sitting cleanly inside the blue sky above the clouds
   const char *sub = "ADVENTURES OF";
   int sub_w = (int)strlen(sub) * 8 - 2;
-  fb_text_3x5(fb, sub, (SCREEN_W - sub_w) / 2, 10, 2, ARGB_WHITE, ARGB_BLACK);
+  fb_text_3x5(fb, sub, (SCREEN_W - sub_w) / 2, 8, 2, ARGB_WHITE, ARGB_BLACK);
 
   // Chunky peach-gold PEBLOLO block logo with thick black outline
   const int px_s = 4;
   const int adv = 5 * px_s + 5;
   const int lx0 = 14;
-  const int ly0 = 36;
+  const int ly0 = 47;
   for (int pass = 0; pass < 2; ++pass) {
     for (int i = 0; i < 7; ++i) {
       int ox = lx0 + i * adv;
@@ -310,27 +377,15 @@ void art_title(GContext *ctx) {
     }
   }
 
-  // Sparkling water wave strip
-  for (int c = 0; c < 12; ++c) {
-    fb_blit(fb, c * TILE, 86, (c & 1) ? &SPR_WATER_1 : &SPR_WATER_0);
-  }
-  fb_hline(fb, 0, 86, SCREEN_W, ARGB_WHITE);
-  fb_hline(fb, 0, 104, SCREEN_W, ARGB_BLACK);
-
-  // Mini Lolo brick-floor stage diorama
-  for (int r = 0; r < 3; ++r) {
-    for (int c = 0; c < 12; ++c) {
-      fb_blit(fb, c * TILE - 8, 105 + r * TILE, &SPR_FLOOR);
-    }
-  }
+  // Little clouds far away, a castle on the horizon, and Peblolo up close.
+  fb_ellipse(fb, 90, 112, 11, 3, ARGB_WHITE);
+  fb_ellipse(fb, 98, 109, 7, 3, ARGB_WHITE);
+  fb_ellipse(fb, 188, 100, 9, 3, ARGB_WHITE);
+  fb_castle(fb, 126, 147);
+  fb_grass(fb, 146, 159);
+  fb_blit_scaled(fb, 17, 97, &SPR_HERO_S, 3, ARGB_BLACK);
+  fb_blit_scaled(fb, 20, 95, &SPR_HERO_S, 3, 0);
   fb_hline(fb, 0, 159, SCREEN_W, ARGB_PEACH);
-
-  // Showcase hero, bush, heart, chest, and green Snakey
-  fb_blit(fb, 8, 122, &SPR_BUSH);
-  fb_blit(fb, 36, 122, &SPR_HEART);
-  fb_blit(fb, 91, 120, &SPR_HERO_S);
-  fb_blit(fb, 146, 122, &SPR_CHEST_CLOSED);
-  fb_blit(fb, 170, 122, &SPR_SNAKEY_L);
 
   graphics_release_frame_buffer(ctx, fb);
 }

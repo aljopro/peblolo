@@ -80,11 +80,32 @@ static void buttons(void) {
   play_vertical(&p, true, true);
   play_vertical(&p, true, false);
   assert(p.game.map[5][3] == '.' && p.game.tools == (1 << BRIDGE));
+  // Each press of Down turns right straight away, however quickly they come.
   game_face(&p.game, NORTH);
-  play_vertical(&p, false, true);
+  play_turn(&p, true);
+  play_turn(&p, false);
+  assert(p.game.facing == EAST);
+  play_turn(&p, true);
+  play_turn(&p, false);
+  assert(p.game.facing == SOUTH);
+  // Held, it keeps turning, pausing on each direction until let go.
+  play_turn(&p, true);
   assert(p.game.facing == WEST);
-  play_vertical(&p, false, false);
-  assert(p.game.facing == NORTH && p.game.hero.x == 4 && p.game.hero.y == 10);
+  for (int i=0; i<HZ*3/5-1; ++i) play_tick(&p);
+  assert(p.game.facing == WEST);
+  play_tick(&p);
+  assert(p.game.facing == NORTH);
+  for (int i=0; i<HZ*3/5; ++i) play_tick(&p);
+  assert(p.game.facing == EAST);
+  play_turn(&p, false);
+  for (int i=0; i<HZ*2; ++i) play_tick(&p);
+  assert(p.game.facing == EAST);
+  // Pausing ends a spin even if the release never arrives.
+  play_turn(&p, true);
+  play_back(&p);
+  play_back(&p);
+  for (int i=0; i<HZ*2; ++i) play_tick(&p);
+  assert(p.game.facing == SOUTH && p.game.hero.x == 4 && p.game.hero.y == 10);
 }
 
 static void terrain(void) {
@@ -463,8 +484,80 @@ static void music_setting(void) {
   assert(p.screen == PLAYING && p.music_off);
 }
 
+static void touch(Play *p, int x, int y) {
+  play_down(p, x, y);
+  play_drag(p, x, y, true);
+}
+
+static void touch_menus(void) {
+  // On the title only the marked areas act. The corner toggles the music.
+  Play p;
+  play_begin(&p, 0);
+  touch(&p, MUTE_LEFT + 5, MUTE_BOTTOM - 5);
+  assert(p.screen == HARBOR && p.music_off);
+  play_mute(&p);
+  assert(!p.music_off);
+  touch(&p, 100, ROOMS_TOP - 1);
+  assert(p.screen == HARBOR);
+  // The black area's halves step back and forward, wrapping round.
+  p.unlocked = 2;
+  touch(&p, SCREEN_MID, ROOMS_TOP);
+  assert(p.screen == HARBOR && p.room == 1);
+  touch(&p, SCREEN_MID - 1, PLAY_TOP - 1);
+  assert(p.room == 0);
+  touch(&p, 10, ROOMS_TOP + 10);
+  assert(p.room == 2);
+  touch(&p, 190, ROOMS_TOP + 10);
+  assert(p.screen == HARBOR && p.room == 0);
+  // The trophy opens the scores, where the heading picks rooms the same way.
+  touch(&p, SCORES_LEFT, PLAY_TOP);
+  assert(p.screen == SCORES);
+  touch(&p, 150, 50);
+  assert(p.screen == SCORES && p.room == 1);
+  touch(&p, 50, 50);
+  assert(p.screen == SCORES && p.room == 0);
+  touch(&p, 100, 190);
+  assert(p.screen == HARBOR);
+  play_scores(&p);
+  play_back(&p);
+  assert(p.screen == HARBOR);
+  play_scores(&p);
+  play_select(&p, true);
+  assert(p.screen == HARBOR);
+  p.unlocked = 0;
+  // The big button plays.
+  touch(&p, SCORES_LEFT - 1, PLAY_TOP);
+  assert(p.screen == PLAYING);
+  play_mute(&p);
+  play_scores(&p);
+  assert(!p.music_off && p.screen == PLAYING);
+  // In the pause menu the tapped row is the one that runs.
+  play_back(&p);
+  touch(&p, 100, MENU_TOP + MUSIC * MENU_ROW + 5);
+  assert(p.screen == PAUSED && p.choice == MUSIC && p.music_off);
+  // Between and outside rows, or sliding away, does nothing.
+  touch(&p, 100, MENU_TOP - 1);
+  touch(&p, 100, MENU_TOP + CHOICES * MENU_ROW);
+  assert(p.screen == PAUSED && p.choice == MUSIC && p.music_off);
+  play_down(&p, 100, MENU_TOP + 5);
+  assert(p.choice == RESUME);
+  play_drag(&p, 100, MENU_TOP + 60, false);
+  play_drag(&p, 100, MENU_TOP + 5, true);
+  assert(p.screen == PAUSED);
+  touch(&p, 100, MENU_TOP + HINT * MENU_ROW);
+  assert(p.screen == GUIDE);
+  touch(&p, 100, 190);
+  assert(p.screen == PLAYING && !p.game.walking);
+  // A finger held through a screen change does not press the new screen.
+  play_down(&p, 100, 100);
+  play_back(&p);
+  play_drag(&p, 100, 100, true);
+  assert(p.screen == PAUSED);
+}
+
 int main(void) {
   music_setting();
+  touch_menus();
   theme(); buttons(); records();
   input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
   puts("Input, buttons, records, terrain, combat, tools, lives, saves, theme and all island routes passed.");
