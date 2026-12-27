@@ -18,7 +18,7 @@
 #define BODY  FONT_KEY_GOTHIC_18_BOLD
 #define HEAD  FONT_KEY_GOTHIC_24_BOLD
 
-enum { SAVE_KEY = 1, RECORD_BASE = 100 };
+enum { SAVE_KEY = 1, MUSIC_OFF_KEY = 2, RECORD_BASE = 100 };
 static RoomRecord record;
 static int record_room = -1;
 static bool record_saved;
@@ -27,6 +27,7 @@ static Layer *canvas;
 static AppTimer *timer;
 static Play play;
 static uint32_t saved;
+static bool saved_music_off;
 static bool touch;
 
 static void rect(GContext *ctx, GColor color, int x, int y, int w, int h) {
@@ -123,7 +124,8 @@ static void draw(Layer *layer, GContext *ctx) {
     button(ctx, cleared ? "Select to replay" : "Select to play", 22, 197, 156, 26);
   } else if (play.screen == PAUSED) {
     static const char *const choices[] = {
-      "Resume", "Hint & controls", "Cycle power", "Restart (-1 life)", "Room select"
+      "Resume", "Hint & controls", "Cycle power", "Restart (-1 life)", "Music: On",
+      "Room select"
     };
     art_frame(ctx);
     label(ctx, "PAUSED", BODY, PINK, 22, 24);
@@ -131,17 +133,18 @@ static void draw(Layer *layer, GContext *ctx) {
     rect(ctx, PEACH, 28, 62, 144, 1);
     for (int i = 0; i < CHOICES; ++i) {
       bool chosen = play.choice == (Choice)i;
-      int y = 69 + i * 26;
+      int y = 67 + i * 23;
+      const char *text = i == MUSIC && play.music_off ? "Music: Off" : choices[i];
       if (chosen) {
-        rect(ctx, WHITE, 26, y, 148, 23);
-        rect(ctx, MAGENTA, 28, y + 2, 144, 19);
+        rect(ctx, WHITE, 26, y, 148, 22);
+        rect(ctx, MAGENTA, 28, y + 2, 144, 18);
         art_hero(ctx, 29, y + 2, EAST);
-        label_box(ctx, choices[i], SMALL, WHITE, 48, y + 3, 122, 18, GTextAlignmentCenter);
+        label_box(ctx, text, SMALL, WHITE, 48, y + 2, 122, 18, GTextAlignmentCenter);
       } else {
-        label(ctx, choices[i], SMALL, WHITE, y + 3, 18);
+        label(ctx, text, SMALL, WHITE, y + 2, 18);
       }
     }
-    rect(ctx, BROWN, 28, 199, 144, 1);
+    rect(ctx, BROWN, 28, 207, 144, 1);
   } else if (play.screen == GUIDE) {
     guide(ctx);
   } else if (play.screen == ARRIVAL || play.screen == FINISHED) {
@@ -193,6 +196,11 @@ static void refresh(void) {
     }
     gameplay_buttons = play.screen == PLAYING;
     window_set_click_config_provider(window, configure);
+  }
+  if (saved_music_off != play.music_off) {
+    saved_music_off = play.music_off;
+    persist_write_bool(MUSIC_OFF_KEY, saved_music_off);
+    music_enable(!saved_music_off);
   }
   uint32_t state = play_checkpoint(&play);
   if (saved != state && persist_write_int(SAVE_KEY, state) > 0) saved = state;
@@ -272,6 +280,8 @@ static void focus(bool active) {
 int main(void) {
   saved = persist_read_int(SAVE_KEY);
   play_begin(&play, saved);
+  play.music_off = saved_music_off = persist_read_bool(MUSIC_OFF_KEY);
+  music_enable(!play.music_off);
   load_record(play.room);
   window = window_create();
   canvas = window_get_root_layer(window);

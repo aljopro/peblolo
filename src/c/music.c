@@ -3,16 +3,21 @@
 #include "tune.h"
 
 enum {
-  VOLUME = 40,
-  LEAD_VELOCITY = 92,
-  HARMONY_VELOCITY = 64,
-  BASS_VELOCITY = 80,
-  KICK_VELOCITY = 54,
-  SNARE_VELOCITY = 44,
-  ROLL_VELOCITY = 26,
-  HAT_VELOCITY = 20,
+  // Voices are added together and clip into static if they exceed full scale.
+  // Set loudness with the velocities, and NOISE_PEAK (out of 127) for drum hits.
+  // Keep VOLUME at 100: the emulator ignores it on the first play and applies it
+  // on each restart, so anything lower makes the second loop quieter.
+  VOLUME = 100,
+  LEAD_VELOCITY = 24,
+  HARMONY_VELOCITY = 16,
+  BASS_VELOCITY = 22,
+  KICK_VELOCITY = 36,
+  SNARE_VELOCITY = 30,
+  ROLL_VELOCITY = 18,
+  HAT_VELOCITY = 14,
+  NOISE_PEAK = 14,
   ARTICULATION_GAP_MS = 20,
-  NOISE_SAMPLES = 512,
+  NOISE_SAMPLES = 256,
   WATCH_MS = 1000
 };
 
@@ -22,15 +27,16 @@ static int8_t noise_pcm[NOISE_SAMPLES];
 static SpeakerSample noise_sample;
 static AppTimer *watch;
 static bool focused;
+static bool enabled = true;
 
 static void init_noise(void) {
-  // NES 2A03 15-bit LFSR noise with a fast quadratic decay envelope.
+  // Short, quiet LFSR hits leave space between beats, even when pitched down.
   uint16_t lfsr = 1;
   for (int i = 0; i < NOISE_SAMPLES; ++i) {
     uint16_t bit = (uint16_t)((lfsr ^ (lfsr >> 1)) & 1);
     lfsr = (uint16_t)((lfsr >> 1) | (bit << 14));
     int rem = NOISE_SAMPLES - i;
-    int env = (120 * rem * rem) / (NOISE_SAMPLES * NOISE_SAMPLES);
+    int env = (NOISE_PEAK * rem * rem) / (NOISE_SAMPLES * NOISE_SAMPLES);
     noise_pcm[i] = (int8_t)((lfsr & 1) ? env : -env);
   }
   noise_sample = (SpeakerSample) {
@@ -102,11 +108,11 @@ static void play(void) {
   }
 }
 
-// Stops when the watch is muted, and starts again when nothing is playing:
-// after unmuting, after an interruption, or after a failed start.
+// Stops when turned off or the watch is muted, and starts again when nothing is playing:
+// after turning it on or unmuting, after an interruption, or after a failed start.
 static void sync(void) {
   if (!focused || !buf) return;
-  if (speaker_is_muted()) {
+  if (!enabled || speaker_is_muted()) {
     if (speaker_get_status() != SpeakerStatusIdle) speaker_stop();
   } else if (speaker_get_status() == SpeakerStatusIdle) {
     play();
@@ -124,7 +130,8 @@ static void watch_tick(void *unused) {
 // sync() handles the other reasons.
 static void finished(SpeakerFinishReason reason, void *context) {
   (void)context;
-  if (reason == SpeakerFinishReasonDone && focused && !speaker_is_muted()) play();
+  if (reason == SpeakerFinishReasonDone && focused && enabled &&
+      !speaker_is_muted()) play();
 }
 
 void music_start(void) {
@@ -156,6 +163,11 @@ void music_start(void) {
   speaker_set_finish_callback(finished, NULL);
   focused = true;
   watch_tick(NULL);
+}
+
+void music_enable(bool on) {
+  enabled = on;
+  sync();
 }
 
 void music_focus(bool active) {

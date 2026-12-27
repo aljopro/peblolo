@@ -443,7 +443,28 @@ static void theme(void) {
   assert(drum_ticks == lead_ticks);
 }
 
+static void music_setting(void) {
+  // Toggling stays on the pause menu, and starting a room keeps the choice.
+  Play p;
+  play_begin(&p, 0);
+  play_select(&p, true);
+  play_back(&p);
+  while (p.choice != MUSIC) play_vertical(&p, false, false);
+  play_select(&p, true);
+  assert(p.music_off && p.screen == PAUSED);
+  play_select(&p, true);
+  assert(!p.music_off);
+  play_select(&p, true);
+  play_back(&p);
+  play_back(&p);
+  while (p.choice != LEAVE) play_vertical(&p, false, false);
+  play_select(&p, true);
+  play_select(&p, true);
+  assert(p.screen == PLAYING && p.music_off);
+}
+
 int main(void) {
+  music_setting();
   theme(); buttons(); records();
   input(); terrain(); combat(); tools(); progress(); expansion(); campaign();
   puts("Input, buttons, records, terrain, combat, tools, lives, saves, theme and all island routes passed.");

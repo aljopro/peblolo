@@ -2,7 +2,7 @@
 #include "game.h"
 
 typedef enum { HARBOR, PLAYING, PAUSED, GUIDE, RETRY, OUT_OF_LIGHT, ARRIVAL, FINISHED } Screen;
-typedef enum { RESUME, HINT, EQUIP, RESTART, LEAVE, CHOICES } Choice;
+typedef enum { RESUME, HINT, EQUIP, RESTART, MUSIC, LEAVE, CHOICES } Choice;
 // Stored per room, independently of the campaign checkpoint.
 typedef struct {
   uint32_t last_ms, last_steps;
@@ -15,7 +15,7 @@ typedef struct {
   Screen screen;
   Choice choice;
   uint8_t room, unlocked, lives;
-  bool completed, contact;
+  bool completed, contact, music_off;
   int16_t x, y;
   const char *notice;
   uint8_t notice_left;

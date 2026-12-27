@@ -97,6 +97,7 @@ void play_select(Play *p, bool pressed) {
           case HINT: show(p, GUIDE); break;
           case EQUIP: show(p, PLAYING); cycle(p); break;
           case RESTART: lose(p); if (p->lives) start(p); break;
+          case MUSIC: p->music_off = !p->music_off; break;
           case LEAVE: show(p, HARBOR); break;
           default: break;
         }
