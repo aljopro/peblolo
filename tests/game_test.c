@@ -344,13 +344,35 @@ static void expansion(void) {
   assert(g.map[5][3] == '~' && g.outcome == ACTIVE);
 }
 
-static void theme(void) {
-  // Both voices must be the same length, or the loop drifts out of step.
+static int check_voice(const TuneNote *notes, int count, int repeats, bool articulate) {
+  assert(count > 0);
   int ticks = 0;
-  for (int i = 0; i < tune_melody_count; ++i) ticks += tune_melody[i].ticks;
-  assert(ticks == tune_bass_count * TUNE_BASS_STEPS);
+  int expanded = count * repeats;
+  for (int i = 0; i < count; ++i) {
+    assert(notes[i].ticks > 0);
+    assert(notes[i].midi <= 127);
+    assert(notes[i].ticks * TUNE_TICK_MS <= 10000);
+    ticks += notes[i].ticks;
+    if (articulate && i + 1 < count && notes[i].midi &&
+        notes[i + 1].midi == notes[i].midi && notes[i].ticks * TUNE_TICK_MS > 20) {
+      ++expanded;
+    }
+  }
   // The watch takes at most 256 notes in one sequence.
-  assert(tune_melody_count <= 256 && tune_bass_count * TUNE_BASS_STEPS <= 256);
+  assert(expanded <= 256);
+  return ticks * repeats;
+}
+
+static void theme(void) {
+  // All four voices must be the same length (192 sixteenth-note ticks), or the loop drifts.
+  int lead_ticks = check_voice(tune_lead, tune_lead_count, 1, true);
+  int harmony_ticks = check_voice(tune_harmony, tune_harmony_count, 1, true);
+  int bass_ticks = check_voice(tune_bass, tune_bass_count, 1, true);
+  int drum_ticks = check_voice(tune_drums, tune_drums_count, TUNE_DRUM_REPEATS, false);
+  assert(lead_ticks == 192);
+  assert(harmony_ticks == lead_ticks);
+  assert(bass_ticks == lead_ticks);
+  assert(drum_ticks == lead_ticks);
 }
 
 int main(void) {

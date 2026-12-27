@@ -1,18 +1,28 @@
 #pragma once
 #include <stdint.h>
 
-// Peblolo's original theme: 16 bars of swung 4/4 at 150 beats a minute.
-// A beat is three ticks, so a long-short pair (2 + 1) gives the bounce.
-// Plain data, so the host tests can check it without the Pebble SDK.
+// Peblolo's main puzzle theme: 12 bars of 4/4 at ~115 BPM.
+// Each bar is 16 sixteenth-note ticks (192 ticks per loop, ~24.96 s).
+// Arranged for four NES-style voices: pulse lead, pulse harmony, triangle bass,
+// and LFSR noise percussion. Plain data, so host tests compile without the SDK.
 
 // midi is a MIDI note number; 0 is a rest.
 typedef struct { uint8_t midi, ticks; } TuneNote;
-// Half a bar of bass: root, rest, root an octave up, fifth, rest, octave again.
-typedef struct { uint8_t root, fifth; } TuneBass;
 
-enum { TUNE_TICK_MS = 133, TUNE_BASS_STEPS = 6 };
+enum {
+  TUNE_TICK_MS = 130,
+  TUNE_DRUM_REPEATS = 4,
+  TUNE_DRUM_KICK = 46,
+  TUNE_DRUM_SNARE = 60,
+  TUNE_DRUM_ROLL = 64,
+  TUNE_DRUM_HAT = 72
+};
 
-extern const TuneNote tune_melody[];
-extern const int tune_melody_count;
-extern const TuneBass tune_bass[];
+extern const TuneNote tune_lead[];
+extern const int tune_lead_count;
+extern const TuneNote tune_harmony[];
+extern const int tune_harmony_count;
+extern const TuneNote tune_bass[];
 extern const int tune_bass_count;
+extern const TuneNote tune_drums[];
+extern const int tune_drums_count;
