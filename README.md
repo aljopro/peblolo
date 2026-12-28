@@ -38,11 +38,11 @@ The full rules are in [How to play](docs/HOW-TO-PLAY.md).
 
 You need a Pebble Time 2.
 
-1. On your phone, download `peblolo.pbw` from the
-   [latest release](https://github.com/aljopro/peblolo/releases/latest).
-2. Open it with the Pebble app while your watch is connected.
+Get [Peblolo from the Pebble app store](https://apps.repebble.com/e678ce215ff44f9faeffed97).
 
-Releases up to 1.4.0 have older controls than the ones described here.
+To install by hand instead, download `peblolo.pbw` from the
+[latest release](https://github.com/aljopro/peblolo/releases/latest) on your
+phone and open it with the Pebble app while your watch is connected.
 
 ## Build
 
