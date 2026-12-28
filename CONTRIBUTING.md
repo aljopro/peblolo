@@ -44,5 +44,17 @@ release, re-run the workflow, or start it from the Actions tab.
 
 ### Pebble app store
 
-This is separate from a GitHub release and is done by hand: run `pebble login`,
-then `pebble publish`. A published upload is **live immediately**, with no review.
+The same workflow then uploads the release to
+[the store listing](https://apps.repebble.com/e678ce215ff44f9faeffed97), with the
+changelog section as its notes. It is **live immediately**, with no review.
+
+The store has to trust this repository once: in the
+[developer dashboard](https://appstore-api.repebble.com/dashboard), under
+Settings, "Publish from GitHub Actions", add repository `aljopro/peblolo`,
+workflow `release.yml` and branch `main`. No secret is stored on GitHub.
+
+If only the store upload fails, fix the cause and use **Re-run failed jobs**.
+Re-running the whole workflow does nothing, because the version is already
+released.
+
+Screenshots, icons and the description are edited in the dashboard, not here.
