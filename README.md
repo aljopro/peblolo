@@ -42,8 +42,7 @@ You need a Pebble Time 2.
    [latest release](https://github.com/aljopro/peblolo/releases/latest).
 2. Open it with the Pebble app while your watch is connected.
 
-Releases up to 1.4.0 have older controls than the ones described here. To get
-the current game, [build it yourself](docs/DEVELOPING.md).
+Releases up to 1.4.0 have older controls than the ones described here.
 
 ## Build
 

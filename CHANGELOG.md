@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0
+
 ### Controls
 - Swipe to face, tap to move half a square, touch and hold to walk.
 - Tap menus and buttons.
