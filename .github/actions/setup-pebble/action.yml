@@ -1,0 +1,12 @@
+name: Set up the Pebble SDK
+description: Install the pinned pebble tool and SDK used to build Peblolo.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false
+    - shell: bash
+      run: |
+        uv tool install --python 3.12 pebble-tool==5.5.1
+        pebble sdk install 4.44
